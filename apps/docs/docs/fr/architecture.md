@@ -2,7 +2,7 @@
 title: Architecture
 description: Comment Sprixy est construit : paquets, chaîne de génération, modèle de données et sécurité.
 audience: [dev]
-source_hash: b78155414dec
+source_hash: 6c414e22ddd0
 ---
 
 ```
@@ -38,8 +38,9 @@ source_hash: b78155414dec
    aplaties sur une couleur clé), et calculer une estimation du coût de chaque appel au fournisseur.
 2. **Contrôler** : présence de la clé de fournisseur (BYOK), limites de budget (`services/budget.ts`, HTTP 402).
 3. **Exécuter** de façon asynchrone : la ligne de génération passe par `queued → running → succeeded | failed | canceled`.
-   Les tâches fal passent par l'API de file d'attente ; l'identifiant de requête est conservé pour que les tâches en un
-   seul appel reprennent après un redémarrage.
+   Le jeton de chaque requête au fournisseur est enregistré avec la génération (`provider_handle_json`) et géré par son
+   adaptateur : les tâches en un seul appel reprennent après un redémarrage, et une tâche annulée l'est aussi chez le
+   fournisseur.
 4. **Post-traiter de façon déterministe** (`toSprite`) : suppression du fond par remplissage (ou BiRefNet sur
    demande), recadrage sur le contenu, pixellisation sur la grille native par échantillonnage à vote majoritaire,
    application / réduction de la palette (+ tramage), durcissement de l'alpha, nettoyage des pixels isolés, contour

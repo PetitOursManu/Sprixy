@@ -4,8 +4,9 @@ import { z } from 'zod';
 import { requireUser } from '../auth.js';
 import { listKeys, saveKey, deleteKey, revalidateKey, getBalances, setBillingKey } from '../services/keys.js';
 import { getBudget, setBudget, usageSummary } from '../services/budget.js';
+import { PROVIDER_IDS } from '../providers/types.js';
 
-const provider = z.enum(['fal', 'openrouter']);
+const provider = z.enum(PROVIDER_IDS);
 const money = z.number().min(0).max(100000).nullable();
 
 export async function accountRoutes(app: FastifyInstance) {

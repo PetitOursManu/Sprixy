@@ -138,10 +138,18 @@ hammer above) are often only drawn in the attack frames.
 
 ## Adding a provider
 
-1. Create `apps/server/src/providers/<name>.ts` implementing `ProviderAdapter` (`types.ts`):
-   `validateKey`, `listModels`, `estimate`, `run` (and optionally `resume`).
-2. Map Sprixy tasks (`txt2img`, `edit`, `img2img`, `animate`, `removeBg`, `train`) to the provider’s API and return
-   `TaskResult` (`images[]` as URLs or buffers, `video`, `lora`, optional real `cost`).
-3. Register it in `providers/registry.ts` and add its id to the `provider` enums (keys route, models route).
+1. Add its id to `PROVIDER_IDS` in `apps/server/src/providers/types.ts`. This list is the only one: the API enums
+   derive from it and the web app reads the providers from `GET /api/v1/providers`.
+2. Create `apps/server/src/providers/<name>.ts` implementing `ProviderAdapter`: `validateKey`, `listModels`,
+   `estimate`, `run`, the texts shown in Settings (`description`, optional `keyHint` and `billingKeyHelp`), and
+   optionally `resume` (continue a submitted request after a restart without paying twice), `cancel` (stop it
+   upstream) and `getBalance`.
+3. Map Sprixy tasks (`txt2img`, `edit`, `img2img`, `animate`, `removeBg`, `train`) to the provider’s API and return
+   `TaskResult` (`images[]` as URLs or buffers, `video`, `lora`, optional real `cost`). Call `ctx.onSubmitted(handle)`
+   as soon as the provider accepts a request: the handle (request id, URLs, and any adapter data in `extra`, such as
+   an idempotency key) is stored with the generation and given back to `resume` and `cancel`.
+4. Register it in `providers/registry.ts` (the compiler refuses a provider id without an adapter).
+5. Test it against a simulated provider over HTTP: `apps/server/test/helpers/providerHttp.ts` sends the adapter’s
+   requests for the provider’s fixed hosts to a local server during tests, so base URLs stay constants in production.
 
 Everything else — jobs, budgets, cost display, UI pickers, REST and MCP — works unchanged.

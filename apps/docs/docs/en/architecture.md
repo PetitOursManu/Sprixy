@@ -36,7 +36,8 @@ audience: [dev]
    flattened on a key color), and compute a cost estimate for every provider call.
 2. **Guard**: provider key present (BYOK), budget limits (`services/budget.ts`, HTTP 402).
 3. **Execute** asynchronously: the generation row moves `queued → running → succeeded | failed | canceled`.
-   fal jobs go through the queue API; the request handle is stored so single-call jobs resume after a restart.
+   Each provider request’s handle is stored with the generation (`provider_handle_json`) and owned by its adapter, so
+   single-call jobs resume after a restart and a canceled job is also stopped at the provider.
 4. **Post-process deterministically** (`toSprite`): flood-fill background removal (or BiRefNet if requested), crop to
    content, pixelize onto the native grid with majority-vote sampling, palette mapping/reduction (+ dithering),
    alpha hardening, orphan cleanup, optional outline.

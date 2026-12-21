@@ -1,9 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { get, qs, type Meta, type Model, type Project, type Generation, type Lora, type Capability } from './api';
+import { get, qs, type Meta, type Model, type Project, type Generation, type Lora, type Capability, type ProviderInfo } from './api';
 
 export function useMeta() {
   return useQuery({ queryKey: ['meta'], queryFn: () => get<Meta>('/api/v1/meta'), staleTime: Infinity });
+}
+
+/** AI providers known to the server, with whether you can use them. */
+export function useProviders() {
+  return useQuery({ queryKey: ['providers'], queryFn: () => get<{ items: ProviderInfo[] }>('/api/v1/providers'), staleTime: 60_000 });
 }
 
 export function useModels(capability?: Capability) {

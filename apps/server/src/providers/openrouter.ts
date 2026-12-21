@@ -79,6 +79,9 @@ export function openRouterAdapter(): ProviderAdapter {
     name: 'OpenRouter',
     website: 'https://openrouter.ai',
     keyHelpUrl: 'https://openrouter.ai/settings/keys',
+    description: 'Image models from Google (Gemini image), OpenAI, Black Forest Labs, ByteDance, Qwen… discovered automatically. The exact cost of each call is reported by OpenRouter.',
+    keyHint: 'sk-or-…',
+    billingKeyHelp: 'OpenRouter reports the remaining credits of your account, or the remaining limit of this key.',
 
     async validateKey(key) {
       const res = await fetch(`${API}/key`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10_000) });

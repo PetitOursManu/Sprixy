@@ -10,7 +10,7 @@ import { decodeImage, encodePng } from '../lib/images.js';
 import { PROVIDERS, listModels, DEFAULT_MODELS, getModel } from '../providers/registry.js';
 import { PRESET_LORAS } from '../providers/catalog.js';
 import type { Capability, ProviderId, TaskRequest } from '../providers/types.js';
-import { LORA_FAMILIES } from '../providers/types.js';
+import { LORA_FAMILIES, PROVIDER_IDS } from '../providers/types.js';
 import { hasKey, getSecret } from '../services/keys.js';
 import { jobSpecSchema, createJob, estimateJob, getGeneration, listGenerations, cancelJob } from '../services/jobs.js';
 import { getAssetRow, assertProject } from '../services/assets.js';
@@ -26,14 +26,17 @@ export async function aiRoutes(app: FastifyInstance) {
   r.get('/api/v1/providers', { schema: { tags: ['models'], summary: 'Supported AI providers and whether you configured a key' } }, async (req) => {
     const u = requireUser(req);
     return {
-      items: Object.values(PROVIDERS).map((p) => ({ id: p.id, name: p.name, website: p.website, keyHelpUrl: p.keyHelpUrl, configured: hasKey(u.id, p.id) })),
+      items: Object.values(PROVIDERS).map((p) => ({
+        id: p.id, name: p.name, website: p.website, keyHelpUrl: p.keyHelpUrl, description: p.description, keyHint: p.keyHint ?? null,
+        billingKeyHelp: p.billingKeyHelp ?? null, supportsBalance: !!p.getBalance, configured: hasKey(u.id, p.id),
+      })),
     };
   });
 
   r.get('/api/v1/models', {
     schema: {
       tags: ['models'], summary: 'Model catalogue with capabilities, price, quality and speed',
-      querystring: z.object({ capability: z.enum(['txt2img', 'img2img', 'edit', 'animate', 'removeBg', 'train']).optional(), provider: z.enum(['fal', 'openrouter']).optional() }),
+      querystring: z.object({ capability: z.enum(['txt2img', 'img2img', 'edit', 'animate', 'removeBg', 'train']).optional(), provider: z.enum(PROVIDER_IDS).optional() }),
     },
   }, async (req) => {
     const u = requireUser(req);

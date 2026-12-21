@@ -180,4 +180,7 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE api_tokens ADD COLUMN scope TEXT NOT NULL DEFAULT 'full';
   ALTER TABLE projects ADD COLUMN catalog_shared INTEGER NOT NULL DEFAULT 0;
   `,
+  /* 6 — provider-owned request handle (JSON: provider, call index, handle with adapter-specific data) for resume/cancel */ `
+  ALTER TABLE generations ADD COLUMN provider_handle_json TEXT;
+  `,
 ];

@@ -11,7 +11,7 @@ import { badRequest, HttpError } from '../lib/errors.js';
 import { decodeImage, encodePng, fetchBinary, flattenOnColor } from '../lib/images.js';
 import { getModel, getProvider, DEFAULT_MODELS } from '../providers/registry.js';
 import { PRESET_LORAS, SPRITESHEET_LORA_ID } from '../providers/catalog.js';
-import type { ModelDef, TaskRequest, TaskResult, CostEstimate, Capability, LoraRef, ImageInput } from '../providers/types.js';
+import type { ModelDef, TaskRequest, TaskResult, CostEstimate, Capability, LoraRef, ImageInput, ProviderHandle } from '../providers/types.js';
 import { getSecret, invalidateBalances } from './keys.js';
 import { assertWithinBudget } from './budget.js';
 import {
@@ -754,7 +754,7 @@ export async function planJob(userId: string, spec: JobSpec): Promise<Plan> {
 export interface GenerationRow {
   id: string; user_id: string; project_id: string | null; batch_id: string | null; task: string; kind: string | null; model_id: string; provider: string; endpoint: string | null;
   prompt: string; final_prompt: string | null; params_json: string; status: string; progress: string | null; provider_request_id: string | null;
-  provider_status_url: string | null; provider_response_url: string | null; estimated_cost: number | null; actual_cost: number | null; cost_source: string | null;
+  provider_status_url: string | null; provider_response_url: string | null; provider_handle_json?: string | null; estimated_cost: number | null; actual_cost: number | null; cost_source: string | null;
   error: string | null; output_asset_ids: string; result_json: string | null; created_at: number; started_at: number | null; finished_at: number | null;
 }
 
@@ -821,7 +821,7 @@ export async function createJob(userId: string, spec: JobSpec, opts: { webhookUr
   return getGeneration(userId, id);
 }
 
-async function execute(id: string, userId: string, plan: Plan, resume?: { requestId: string; statusUrl: string | null; responseUrl: string | null; endpoint: string }) {
+async function execute(id: string, userId: string, plan: Plan, resume?: ProviderHandle) {
   const db = getDb();
   const ac = new AbortController();
   running.set(id, ac);
@@ -841,8 +841,12 @@ async function execute(id: string, userId: string, plan: Plan, resume?: { reques
         apiKey,
         signal: ac.signal,
         onProgress: ctx.progress,
-        onSubmitted: (h: { requestId: string; statusUrl?: string; responseUrl?: string; endpoint: string }) => {
-          db.run('UPDATE generations SET provider_request_id=?, provider_status_url=?, provider_response_url=?, endpoint=? WHERE id=?', `${idx}:${h.requestId}`, h.statusUrl ?? null, h.responseUrl ?? null, h.endpoint, id);
+        onSubmitted: (h: ProviderHandle) => {
+          const stored: StoredHandle = { provider: model.provider, call: idx, handle: h };
+          db.run(
+            'UPDATE generations SET provider_request_id=?, provider_status_url=?, provider_response_url=?, endpoint=?, provider_handle_json=? WHERE id=?',
+            `${idx}:${h.requestId}`, h.statusUrl ?? null, h.responseUrl ?? null, h.endpoint, JSON.stringify(stored), id,
+          );
         },
       };
       const res = idx === 0 && resume && adapter.resume ? await adapter.resume(model, resume, req, rctx) : await adapter.run(model, req, rctx);
@@ -876,27 +880,42 @@ async function execute(id: string, userId: string, plan: Plan, resume?: { reques
   }
 }
 
+/** The last upstream request of a generation, as its adapter stored it (older rows: rebuilt from the legacy columns). */
+interface StoredHandle { provider: string; call: number; handle: ProviderHandle }
+
+function storedHandle(row: GenerationRow): StoredHandle | null {
+  const h = parseJson<StoredHandle | null>(row.provider_handle_json, null);
+  if (h && typeof h.provider === 'string' && h.handle && typeof h.handle.endpoint === 'string') return h;
+  const [idx, ...rest] = (row.provider_request_id ?? '').split(':');
+  if (!rest.length || !row.endpoint) return null;
+  return { provider: row.provider, call: Number(idx), handle: { requestId: rest.join(':'), statusUrl: row.provider_status_url, responseUrl: row.provider_response_url, endpoint: row.endpoint } };
+}
+
 export async function cancelJob(userId: string, id: string) {
   const g = getGeneration(userId, id);
   if (g.status !== 'queued' && g.status !== 'running') return g;
   getDb().run(`UPDATE generations SET status='canceled' WHERE id=?`, id);
   const row = getDb().get<GenerationRow>('SELECT * FROM generations WHERE id = ?', id)!;
-  if (row.provider === 'fal' && row.provider_request_id && row.endpoint) {
-    const { falCancel } = await import('../providers/fal.js');
-    await falCancel(getSecret(userId, 'fal'), { requestId: row.provider_request_id.split(':').slice(1).join(':'), endpoint: row.endpoint });
+  const stored = storedHandle(row);
+  if (stored) {
+    try {
+      const adapter = getProvider(stored.provider);
+      if (adapter.cancel) await adapter.cancel(stored.handle, getSecret(userId, stored.provider));
+    } catch { /* best effort: the local job is canceled anyway */ }
   }
   running.get(id)?.abort();
   return getGeneration(userId, id);
 }
 
-/** On boot: resume single-call fal jobs, mark everything else as interrupted. */
+/** On boot: resume single-call jobs whose adapter can resume them, mark everything else as interrupted. */
 export async function recoverJobs(log: (m: string) => void) {
   const db = getDb();
   const rows = db.all<GenerationRow>(`SELECT * FROM generations WHERE status IN ('queued','running')`);
   for (const r of rows) {
-    const [idx, ...rest] = (r.provider_request_id ?? '').split(':');
-    const resumable = r.provider === 'fal' && idx === '0' && rest.length && r.endpoint;
-    if (!resumable) {
+    const stored = storedHandle(r);
+    let adapterResumes = false;
+    try { adapterResumes = !!stored && !!getProvider(stored.provider).resume; } catch { adapterResumes = false; }
+    if (!stored || stored.call !== 0 || !adapterResumes) {
       db.run(`UPDATE generations SET status='failed', error='Interrupted by a server restart', finished_at=? WHERE id=?`, Date.now(), r.id);
       continue;
     }
@@ -904,8 +923,9 @@ export async function recoverJobs(log: (m: string) => void) {
       const spec = jobSpecSchema.parse(JSON.parse(r.params_json));
       const plan = await planJob(r.user_id, spec);
       if (plan.calls.length !== 1) throw new Error('multi-call job');
+      if (plan.calls[0].model.provider !== stored.provider) throw new Error('provider changed');
       log(`Resuming generation ${r.id}`);
-      void execute(r.id, r.user_id, plan, { requestId: rest.join(':'), statusUrl: r.provider_status_url, responseUrl: r.provider_response_url, endpoint: r.endpoint! });
+      void execute(r.id, r.user_id, plan, stored.handle);
     } catch (e) {
       db.run(`UPDATE generations SET status='failed', error=?, finished_at=? WHERE id=?`, `Interrupted by a server restart (${(e as Error).message})`, Date.now(), r.id);
     }

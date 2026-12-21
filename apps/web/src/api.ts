@@ -126,9 +126,24 @@ export interface Project {
 }
 
 export type Capability = 'txt2img' | 'img2img' | 'edit' | 'animate' | 'removeBg' | 'train';
+
+/** An AI provider, as the server describes it (the list itself lives on the server only). */
+export interface ProviderInfo {
+  id: string;
+  name: string;
+  website: string;
+  keyHelpUrl: string;
+  description: string;
+  keyHint: string | null;
+  billingKeyHelp: string | null;
+  supportsBalance: boolean;
+  /** You (or an administrator sharing keys) configured a key. */
+  configured: boolean;
+}
+
 export interface Model {
   id: string;
-  provider: 'fal' | 'openrouter';
+  provider: string;
   name: string;
   description: string;
   capabilities: Capability[];

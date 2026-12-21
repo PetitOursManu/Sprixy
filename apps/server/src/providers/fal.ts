@@ -1,4 +1,4 @@
-import type { ProviderAdapter, ModelDef, TaskRequest, TaskResult, RunContext, CostEstimate, ImageInput, ResumeHandle } from './types.js';
+import type { ProviderAdapter, ModelDef, TaskRequest, TaskResult, RunContext, CostEstimate, ImageInput, ProviderHandle } from './types.js';
 import { megapixels } from './types.js';
 import { FAL_MODELS } from './catalog.js';
 import { ProviderError } from '../lib/errors.js';
@@ -176,10 +176,29 @@ function appBase(endpoint: string): string {
   return parts.slice(0, 2).join('/');
 }
 
-async function waitForResult(handle: ResumeHandle, ctx: RunContext, pollMs: number): Promise<TaskResult> {
-  const base = `${QUEUE}/${appBase(handle.endpoint)}/requests/${handle.requestId}`;
-  const statusUrl = handle.statusUrl ?? `${base}/status`;
-  const responseUrl = handle.responseUrl ?? base;
+/** Queue hosts fal documents. URLs returned by fal are only followed when they point there (the key is sent along). */
+const QUEUE_HOSTS = new Set(['queue.fal.run', 'queue.falrun.com']);
+function queueUrl(url: string | null | undefined, fallback: string): string {
+  if (!url) return fallback;
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && QUEUE_HOSTS.has(u.hostname) ? u.toString() : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function requestUrls(handle: ProviderHandle) {
+  const base = `${QUEUE}/${appBase(handle.endpoint)}/requests/${encodeURIComponent(handle.requestId)}`;
+  return {
+    status: queueUrl(handle.statusUrl, `${base}/status`),
+    response: queueUrl(handle.responseUrl, base),
+    cancel: queueUrl(handle.cancelUrl, `${base}/cancel`),
+  };
+}
+
+async function waitForResult(handle: ProviderHandle, ctx: RunContext, pollMs: number): Promise<TaskResult> {
+  const { status: statusUrl, response: responseUrl } = requestUrls(handle);
   let lastPos: unknown;
   for (;;) {
     await sleep(pollMs, ctx.signal);
@@ -206,6 +225,8 @@ export function falAdapter(pollMs = 1500): ProviderAdapter {
     name: 'fal.ai',
     website: 'https://fal.ai',
     keyHelpUrl: 'https://fal.ai/dashboard/keys',
+    description: 'Image (Z-Image Turbo, FLUX.2 klein), video (Wan), background removal (BiRefNet) and LoRA training. Prices are refreshed from fal’s pricing API.',
+    billingKeyHelp: 'fal.ai only shows the balance to ADMIN-scope keys. Create an ADMIN key in your fal.ai dashboard (Keys → scope ADMIN) and paste it here: Sprixy uses it only to read your balance, never to run jobs.',
 
     async validateKey(key) {
       // Any authenticated Platform API call: invalid keys get 401/403.
@@ -293,8 +314,8 @@ export function falAdapter(pollMs = 1500): ProviderAdapter {
         body: JSON.stringify(input),
         signal: ctx.signal,
       });
-      const sub = await falJson<{ request_id: string; status_url?: string; response_url?: string }>(res, 'Submit');
-      const handle = { requestId: sub.request_id, statusUrl: sub.status_url, responseUrl: sub.response_url, endpoint };
+      const sub = await falJson<{ request_id: string; status_url?: string; response_url?: string; cancel_url?: string }>(res, 'Submit');
+      const handle: ProviderHandle = { requestId: sub.request_id, statusUrl: sub.status_url, responseUrl: sub.response_url, cancelUrl: sub.cancel_url, endpoint };
       ctx.onSubmitted(handle);
       return waitForResult(handle, ctx, pollMs);
     },
@@ -302,10 +323,10 @@ export function falAdapter(pollMs = 1500): ProviderAdapter {
     async resume(_model, handle, _req, ctx) {
       return waitForResult(handle, ctx, pollMs);
     },
-  };
-}
 
-export async function falCancel(key: string, handle: ResumeHandle): Promise<void> {
-  const url = `${QUEUE}/${appBase(handle.endpoint)}/requests/${handle.requestId}/cancel`;
-  await fetch(url, { method: 'PUT', headers: auth(key) }).catch(() => undefined);
+    async cancel(handle, key) {
+      if (!handle.requestId) return;
+      await fetch(requestUrls(handle).cancel, { method: 'PUT', headers: auth(key), signal: AbortSignal.timeout(10_000) }).catch(() => undefined);
+    },
+  };
 }
