@@ -2,7 +2,7 @@
 title: Guide d'utilisation
 description: Projets, direction artistique, génération, bibliothèque, édition, animation, autotiles et exports.
 audience: [user]
-source_hash: 376f1e0f2594
+source_hash: 9d7d26e5b3cd
 ---
 
 ## Projets et direction artistique
@@ -76,6 +76,19 @@ Quatre méthodes, dans **AI → Animate** :
 - **Frames (Pixel Engine)** — un modèle d'animation de pixel art renvoie les images à la taille de pixels du sprite.
   Choisissez une pose d'arrivée pour obtenir les images intermédiaires (keyframes). Voir
   [Fournisseurs](providers.md#pixel-engine).
+
+### Séries d'animations {#animation-series}
+
+**AI → Series** anime un personnage pour plusieurs actions et plusieurs directions à la fois : choisissez des
+préréglages (repos, marche, course, attaque, saut, dégâts, mort, ou les vôtres), ajoutez si vous voulez une action
+personnalisée, et les directions à animer (les vues créées par **Directions**). Le coût total est affiché avant le
+lancement, avec les animations qui partent dans un même lot Pixel Engine (moins cher). Chaque animation est une tâche
+à part, suivie sur la page de la série ; **Retry failed** ne relance que celles qui ont échoué. Quand tout est terminé,
+toutes les animations sont placées sur un même canevas avec une même ligne de sol, pour pouvoir passer de l'une à
+l'autre dans un jeu sans que le sprite saute.
+
+Les préréglages sont modifiables : changez un préréglage intégré (votre version est conservée ; supprimez-la pour
+revenir à l'original) ou créez les vôtres, pour tous les projets ou un seul.
 
 ## Retoucher les pixels
 

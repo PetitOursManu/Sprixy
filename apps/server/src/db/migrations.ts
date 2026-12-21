@@ -232,4 +232,34 @@ export const MIGRATIONS: string[] = [
     updated_at INTEGER NOT NULL
   );
   `,
+  /* 10 — animation series (actions × directions, items are generations with batch_id = series id) and animation presets */ `
+  CREATE TABLE animation_series (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    base_asset_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    spec_json TEXT NOT NULL,
+    items_json TEXT NOT NULL,
+    canvas_json TEXT,
+    status TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX idx_series_user ON animation_series(user_id, created_at);
+  CREATE INDEX idx_generations_batch ON generations(batch_id);
+  CREATE TABLE animation_presets (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
+    builtin_id TEXT,
+    name TEXT NOT NULL,
+    action TEXT NOT NULL,
+    frames INTEGER NOT NULL,
+    fps INTEGER NOT NULL,
+    loop INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  `,
 ];

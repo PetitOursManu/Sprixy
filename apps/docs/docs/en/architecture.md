@@ -54,6 +54,9 @@ Multi-step jobs:
 - **animate / frames** – the sprite is padded (1.5×, aspect ratio within 1:2–2:1) and sent at its native size to a
   frame model (Pixel Engine), with an idempotency key saved first; the returned sprite sheet is sliced, palette-locked
   and cropped to the union bounds. With an end pose, a keyframes model draws the in-betweens.
+- **series** – one generation per action × direction, tied by `batch_id`; the budget is checked for the whole series,
+  units (single jobs, or Pixel Engine batches sharing one call through a `BatchGroup`) start three at a time, and when
+  every item is final `unifyAnimations` (`@sprixy/core`) puts all animations on one canvas and one ground line.
 - **train** – dataset images are upscaled (nearest), captioned and zipped, uploaded to fal storage and sent to a trainer;
   the resulting LoRA is registered with the trainer’s family.
 

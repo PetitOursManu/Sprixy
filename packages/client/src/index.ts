@@ -77,6 +77,22 @@ export interface CustomModel {
   price: { unit: string; usd: number; currency: string } | null;
 }
 
+/** One animation of a series (an action in one direction). */
+export interface SeriesItem {
+  key: string; name: string; action: string; presetId: string | null; direction: string; assetId: string; frames: number; fps: number; loop: boolean;
+  generationId: string | null; attempts: number; status: Generation['status']; progress: string | null; error: string | null;
+  outputAssetId: string | null; estimatedCost: number | null; actualCost: number | null;
+}
+
+export interface AnimationSeries {
+  id: string; projectId: string; baseAssetId: string; name: string;
+  /** running → finishing (shared canvas being computed) → succeeded | partial | failed */
+  status: 'running' | 'finishing' | 'succeeded' | 'partial' | 'failed';
+  canvas: { width: number; height: number; groundY: number } | null;
+  items: SeriesItem[];
+  cost: { estimated: number; actual: number };
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -159,6 +175,17 @@ export class SprixyClient {
   processAsset(id: string, steps: unknown[], mode: 'preview' | 'replace' | 'new' = 'new') { return this.request('POST', `/api/v1/assets/${id}/process`, { steps, mode }); }
   importImage(body: { projectId: string; image: string; name?: string; kind?: string; pipeline?: unknown[]; tags?: string[] }) { return this.request<Asset>('POST', '/api/v1/assets/import', body); }
   usage(days = 30) { return this.request('GET', `/api/v1/usage?days=${days}`); }
+  listAnimationPresets(projectId?: string) { return this.request<{ items: { id: string; name: string; action: string; frames: number; fps: number; loop: boolean; builtin: boolean }[] }>('GET', `/api/v1/animation-presets${qs({ projectId })}`); }
+  saveAnimationPreset(body: { name: string; action: string; frames: number; fps: number; loop?: boolean; projectId?: string | null }, id?: string) {
+    return this.request(id ? 'PUT' : 'POST', id ? `/api/v1/animation-presets/${encodeURIComponent(id)}` : '/api/v1/animation-presets', body);
+  }
+  deleteAnimationPreset(id: string) { return this.request('DELETE', `/api/v1/animation-presets/${encodeURIComponent(id)}`); }
+  estimateSeries(spec: Record<string, unknown>) { return this.request<{ items: unknown[]; batches: string[][]; total: { usd: number | null; knownUsd: number }; needsCostCap: boolean; warnings: string[] }>('POST', '/api/v1/series/estimate', spec); }
+  startSeries(spec: Record<string, unknown>) { return this.request<AnimationSeries>('POST', '/api/v1/series', spec); }
+  getSeries(id: string) { return this.request<AnimationSeries>('GET', `/api/v1/series/${encodeURIComponent(id)}`); }
+  listSeries(q: { projectId?: string; assetId?: string } = {}) { return this.request<{ items: AnimationSeries[] }>('GET', `/api/v1/series${qs(q)}`); }
+  retrySeries(id: string, maxCostUsd?: number) { return this.request<AnimationSeries>('POST', `/api/v1/series/${encodeURIComponent(id)}/retry`, maxCostUsd ? { maxCostUsd } : {}); }
+  cancelSeries(id: string) { return this.request<AnimationSeries>('POST', `/api/v1/series/${encodeURIComponent(id)}/cancel`); }
   /** ComfyUI workflows available as models (`comfyui:<id>`). Configuring the server and workflows is admin-only. */
   listComfyWorkflows() { return this.request<{ configured: boolean; items: { id: string; modelId: string; name: string; capability: string }[] }>('GET', '/api/v1/comfyui/workflows'); }
   getComfySettings() { return this.request<{ configured: boolean; baseUrl: string | null; hasAuthHeader: boolean; status: { ok: boolean; version: string | null; message: string } }>('GET', '/api/v1/admin/comfyui'); }

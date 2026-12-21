@@ -281,3 +281,31 @@ describe('Wang corner autotile', () => {
     }
   });
 });
+
+describe('unifyAnimations', () => {
+  it('shares one canvas and ground line between animations, and is idempotent', async () => {
+    const { unifyAnimations, createImage, setPixel, contentBounds } = await import('../src/index.js');
+    const box = (w: number, h: number, x: number, y: number, bw: number, bh: number) => {
+      const img = createImage(w, h);
+      for (let j = y; j < y + bh; j++) for (let i = x; i < x + bw; i++) setPixel(img, i, j, [200, 50, 50, 255]);
+      return img;
+    };
+    // Idle: 10x12 canvas, body 4x8 standing at the bottom. Jump: taller frames, body lifted in frame 2.
+    const idle = [box(10, 12, 3, 4, 4, 8), box(10, 12, 3, 5, 4, 7)];
+    const jump = [box(14, 20, 5, 12, 4, 8), box(14, 20, 5, 4, 4, 8)];
+    const u = unifyAnimations([idle, jump]);
+    expect(u.animations.flat().every((f) => f.width === u.width && f.height === u.height)).toBe(true);
+    // Feet on the same ground line at rest.
+    const feet = (f: ReturnType<typeof box>) => { const b = contentBounds(f)!; return b.y + b.h; };
+    expect(feet(u.animations[0][0])).toBe(u.groundY);
+    expect(feet(u.animations[1][0])).toBe(u.groundY);
+    // Same horizontal position.
+    expect(contentBounds(u.animations[0][0])!.x).toBe(contentBounds(u.animations[1][0])!.x);
+    // The jump's lifted frame stays above the ground.
+    expect(feet(u.animations[1][1])).toBe(u.groundY - 8);
+    const again = unifyAnimations(u.animations);
+    expect(again.width).toBe(u.width);
+    expect(again.height).toBe(u.height);
+    expect(again.animations[1][1].data).toEqual(u.animations[1][1].data);
+  });
+});

@@ -52,6 +52,8 @@ directly to disk (`outputDir`); set `SPRIXY_MCP_ALLOW_WRITE=false` to disable th
 | `sprixy_create_variant` | paid | AI variants of an asset (palette locked) |
 | `sprixy_generate_directions` | paid | 4/8-direction character views + sheet |
 | `sprixy_animate_asset` | paid | Animation via video model, sprite-sheet method, full 4-direction character sheet (walk / attack / hurt), or frames from a pixel-art animation model (Pixel Engine; `endAssetId` for in-betweens) |
+| `sprixy_animate_series` / `sprixy_retry_series` | paid | Several actions × directions in one call, one canvas and ground line; retry only failed animations |
+| `sprixy_estimate_series` / `sprixy_get_series` / `sprixy_list_animation_presets` / `sprixy_save_animation_preset` | free | Series cost and progress, animation presets |
 | `sprixy_remove_background_ai` | paid | BiRefNet cutout |
 | `sprixy_edit_region` | paid | Repaint a rectangle (inpainting), palette-locked |
 | `sprixy_get_generation` / `sprixy_list_generations` / `sprixy_cancel_generation` | free | Job tracking |

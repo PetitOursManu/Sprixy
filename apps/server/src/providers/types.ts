@@ -134,7 +134,7 @@ export interface TaskResult {
   /** A video, as a URL or already downloaded (providers whose links expire or need the key). */
   video?: { url?: string; data?: Buffer };
   /** Frames returned as a horizontal sprite sheet (frame-based animation models). */
-  sheet?: { url?: string; data?: Buffer; frameWidth: number; frameHeight: number; frameCount: number };
+  sheet?: { url?: string; data?: Buffer; frameWidth: number; frameHeight: number; frameCount: number; /** Frames on a flat key-colour matte to remove. */ matte?: boolean };
   /** Credits charged, for providers billing in credits (converted with the user's rate). */
   credits?: number;
   lora?: { url: string; configUrl?: string };
@@ -219,6 +219,16 @@ export interface ProviderAdapter {
   searchModels?(query: { q?: string; category?: string; cursor?: string }, key?: string): Promise<{ items: RemoteModel[]; nextCursor: string | null }>;
   /** Metadata, input/output schemas and price of one model. Throws a 404 HttpError for an unknown id. */
   describeModel?(endpoint: string, key?: string): Promise<RemoteModelDetail>;
+  /**
+   * Several requests for the same model in one provider call (cheaper or faster), e.g. Pixel Engine's /animate-batch.
+   * `run` returns one result per request, in order.
+   */
+  batch?: {
+    limits(model: ModelDef): { min: number; max: number } | null;
+    /** Estimated cost of each request when sent together (same order). */
+    estimate(model: ModelDef, reqs: TaskRequest[]): CostEstimate[];
+    run(model: ModelDef, reqs: TaskRequest[], ctxs: RunContext[]): Promise<TaskResult>[];
+  };
   /** Remaining prepaid balance, when the provider exposes it to this key. */
   getBalance?(key: string): Promise<BalanceCheck>;
 }

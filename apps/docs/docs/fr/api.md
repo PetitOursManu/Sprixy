@@ -2,7 +2,7 @@
 title: API REST
 description: Tous les endpoints, l'authentification, les spécifications de tâches, les webhooks et les outils de traitement gratuits — pour Mocky, Muse ou n'importe quel client.
 audience: [dev]
-source_hash: 3a177aa95fa1
+source_hash: 2f08e17ad5ae
 ---
 
 La référence complète et toujours à jour est générée à partir des schémas du serveur : **`/api/docs`** (Swagger UI)
@@ -98,6 +98,24 @@ ou `replicate:custom/<owner>/<name>` pour Replicate.
 | `GET` / `PUT /api/v1/admin/comfyui` | Admin : URL du serveur (`baseUrl`, `null` pour le déconnecter) et `authHeader` facultatif ; vérifiée avec `GET /system_stats` avant l'enregistrement |
 | `POST /api/v1/admin/comfyui/workflows` | Admin : importer `{ name, description, capability: txt2img\|edit\|img2img\|removeBg, workflow (format API), io: { prompt?, negativePrompt?, image?, seed?, width?, height?, strength?, batch?: {node, field}, output: "<id de nœud>" } }` ; `422 INVALID_WORKFLOW` liste les problèmes |
 | `GET` / `PUT` / `DELETE /api/v1/admin/comfyui/workflows/:id` | Admin : lire (avec le JSON), remplacer, supprimer |
+
+## Séries d'animations {#animation-series}
+
+| Endpoint | Rôle |
+| --- | --- |
+| `GET /api/v1/animation-presets?projectId=` | Préréglages intégrés (`idle`, `walk`, `run`, `attack`, `jump`, `hurt`, `death`, avec vos modifications) et les vôtres |
+| `POST /api/v1/animation-presets` | Créer `{ name, action, frames, fps, loop, projectId? }` |
+| `PUT` / `DELETE /api/v1/animation-presets/:id` | Modifier (un identifiant intégré enregistre votre version) / supprimer (revient à l'original) |
+| `POST /api/v1/series/estimate` | Coût par animation et total, et les animations regroupées en lot |
+| `POST /api/v1/series` | `{ assetId, directions?: { south: "ast_…", east: "ast_…" }, actions: [{ presetId?, action?, name?, frames?, fps?, loop? }], method: frames\|video\|sheet, modelId?, lockPalette, sharedCanvas, maxCostUsd? }` → `202` |
+| `GET /api/v1/series?projectId=&assetId=` · `GET /api/v1/series/:id` | Statut (`running`, `finishing`, `succeeded`, `partial`, `failed`), `canvas` commun et, par animation : statut, tentatives, coût, asset produit |
+| `POST /api/v1/series/:id/retry` | Relancer uniquement les animations en échec ou annulées (`{ maxCostUsd? }`) |
+| `POST /api/v1/series/:id/cancel` | Annuler les animations encore en cours |
+
+Le budget et la limite quotidienne de tâches sont vérifiés pour toute la série avant tout lancement (`402`), et un
+prix inconnu demande `maxCostUsd` pour toute la série (`409 COST_UNKNOWN`). Chaque animation est une génération avec
+`batch_id` = l'identifiant de la série. Les animations Pixel Engine v1.1 / Frame Engine partent par lots de 2 à 10
+(`/animate-batch` : 20 crédits pour la première tâche, facturée même en cas d'échec, 12 pour les autres).
 
 ## Webhooks
 

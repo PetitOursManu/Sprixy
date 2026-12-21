@@ -8,9 +8,10 @@ import { Field, Modal } from './ui';
  * reports none. This provider asks for it when the server answers COST_UNKNOWN, then retries with `maxCostUsd`.
  */
 
-type Start = (spec: Record<string, unknown>) => Promise<Generation | null>;
+/** Start a job (or any endpoint that starts paid work, e.g. a series); null when the user cancels. */
+type Start = <T = Generation>(spec: Record<string, unknown>, path?: string) => Promise<T | null>;
 
-const Ctx = createContext<Start>((spec) => post<Generation>('/api/v1/generations', spec));
+const Ctx = createContext<Start>((spec, path = '/api/v1/generations') => post(path, spec));
 
 interface Pending { breakdown: string; resolve: (cap: number | null) => void }
 
@@ -18,18 +19,18 @@ export function CostGuardProvider({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState<Pending | null>(null);
   const [cap, setCap] = useState('0.10');
 
-  const start = useCallback<Start>(async (spec) => {
+  const start = useCallback(async <T,>(spec: Record<string, unknown>, path = '/api/v1/generations'): Promise<T | null> => {
     try {
-      return await post<Generation>('/api/v1/generations', spec);
+      return await post<T>(path, spec);
     } catch (e) {
       if (!(e instanceof ApiError) || e.code !== 'COST_UNKNOWN') throw e;
-      const breakdown = (e.details as { estimate?: { breakdown?: string } } | undefined)?.estimate?.breakdown ?? '';
+      const breakdown = (e.details as { estimate?: { breakdown?: string } } | undefined)?.estimate?.breakdown ?? e.message;
       const chosen = await new Promise<number | null>((resolve) => setPending({ breakdown, resolve }));
       setPending(null);
       if (chosen === null) return null;
-      return post<Generation>('/api/v1/generations', { ...spec, maxCostUsd: chosen });
+      return post<T>(path, { ...spec, maxCostUsd: chosen });
     }
-  }, []);
+  }, []) as Start;
 
   const value = Number(cap);
   const valid = Number.isFinite(value) && value > 0 && value <= 10_000;
