@@ -37,6 +37,7 @@ export function listKeys(userId: string) {
 
 export async function saveKey(userId: string, provider: ProviderId, secret: string, label = 'default', skipValidation = false) {
   const adapter = getProvider(provider);
+  if (adapter.instance) throw new HttpError(400, 'NOT_SUPPORTED', `${adapter.name} has no per-user key. ${adapter.instance.help}`);
   const trimmed = secret.trim();
   if (trimmed.length < 8) throw new HttpError(400, 'INVALID_KEY', 'Key looks too short');
   let status = 'unchecked', info: Record<string, unknown> = {}, validatedAt: number | null = null;
@@ -79,6 +80,8 @@ export function deleteKey(userId: string, provider: string) {
  * (shared keys) — the key of the admin who created the account, or of the oldest admin that has one.
  */
 export function keyOwner(userId: string, provider: string): string | null {
+  const instance = PROVIDERS[provider as ProviderId]?.instance;
+  if (instance) return instance.configured() ? userId : null;
   const db = getDb();
   if (db.get('SELECT 1 FROM provider_keys WHERE user_id = ? AND provider = ?', userId, provider)) return userId;
   const shared = db.get<{ shared_keys: number; created_by: string | null }>(
@@ -94,6 +97,11 @@ export function keyOwner(userId: string, provider: string): string | null {
 
 /** Decrypt a key for server-side use only. */
 export function getSecret(userId: string, provider: string): string {
+  const instance = PROVIDERS[provider as ProviderId]?.instance;
+  if (instance) {
+    if (!instance.configured()) throw new HttpError(400, 'MISSING_API_KEY', `${provider} is not set up on this instance. ${instance.help}`);
+    return '';
+  }
   const owner = keyOwner(userId, provider);
   const row = owner ? getDb().get<KeyRow>('SELECT * FROM provider_keys WHERE user_id = ? AND provider = ?', owner, provider) : undefined;
   if (!row) throw new HttpError(400, 'MISSING_API_KEY', `No ${provider} API key configured. Add one in Settings → Provider keys.`);
@@ -142,7 +150,8 @@ export async function getBalances(userId: string, opts: { fresh?: boolean } = {}
     const base = { provider: p.id, name: p.name, configured: !!row, billingKey: row?.billing_last4 ? `••••${row.billing_last4}` : null, checkedAt: Date.now() };
     let dto: BalanceDto;
     // The administrators' credit is not shown to accounts that only borrow their keys: they see their allowance instead.
-    if (!row && keyOwner(userId, p.id)) dto = { ...base, status: 'shared', balanceUsd: null };
+    if (p.instance) dto = { ...base, configured: p.instance.configured(), status: 'not_supported', balanceUsd: null };
+    else if (!row && keyOwner(userId, p.id)) dto = { ...base, status: 'shared', balanceUsd: null };
     else if (!row) dto = { ...base, status: 'not_configured', balanceUsd: null };
     else if (!p.getBalance) dto = { ...base, status: 'not_supported', balanceUsd: null };
     else {

@@ -2,7 +2,7 @@
 title: API REST
 description: Tous les endpoints, l'authentification, les spécifications de tâches, les webhooks et les outils de traitement gratuits — pour Mocky, Muse ou n'importe quel client.
 audience: [dev]
-source_hash: 885396cd7aa0
+source_hash: 3a177aa95fa1
 ---
 
 La référence complète et toujours à jour est générée à partir des schémas du serveur : **`/api/docs`** (Swagger UI)
@@ -87,7 +87,17 @@ ce plafond compte dans vos budgets et devient le coût enregistré si le fournis
 | `PATCH /api/v1/models/custom/:id` | `{ name?, choices?: { image?, capability? }, refresh? }` : renommer, trancher les choix, ou relire le schéma et le prix |
 | `DELETE /api/v1/models/custom/:id` | Le retirer (les assets créés avec lui sont conservés) |
 
-Les modèles ajoutés s'utilisent comme les autres avec `modelId: "fal:custom/<endpoint>"` (encodé dans une URL).
+Les modèles ajoutés s'utilisent comme les autres avec `modelId: "fal:custom/<endpoint>"` (encodé dans une URL),
+ou `replicate:custom/<owner>/<name>` pour Replicate.
+
+## ComfyUI auto-hébergé {#comfyui}
+
+| Endpoint | Rôle |
+| --- | --- |
+| `GET /api/v1/comfyui/workflows` | Workflows disponibles comme modèles (`comfyui:<id>`), pour tous les comptes |
+| `GET` / `PUT /api/v1/admin/comfyui` | Admin : URL du serveur (`baseUrl`, `null` pour le déconnecter) et `authHeader` facultatif ; vérifiée avec `GET /system_stats` avant l'enregistrement |
+| `POST /api/v1/admin/comfyui/workflows` | Admin : importer `{ name, description, capability: txt2img\|edit\|img2img\|removeBg, workflow (format API), io: { prompt?, negativePrompt?, image?, seed?, width?, height?, strength?, batch?: {node, field}, output: "<id de nœud>" } }` ; `422 INVALID_WORKFLOW` liste les problèmes |
+| `GET` / `PUT` / `DELETE /api/v1/admin/comfyui/workflows/:id` | Admin : lire (avec le JSON), remplacer, supprimer |
 
 ## Webhooks
 

@@ -141,6 +141,9 @@ export interface ProviderInfo {
   supportsAddingModels: boolean;
   /** Billed in credits: default and current dollar value of one credit. */
   credits: { defaultUsdPerCredit: number; usdPerCredit: number | null; help: string } | null;
+  /** Set up for the whole instance by an administrator (no per-user key), e.g. a self-hosted ComfyUI. */
+  instance: { help: string } | null;
+  modelIdExample: string | null;
   /** You (or an administrator sharing keys) configured a key. */
   configured: boolean;
 }

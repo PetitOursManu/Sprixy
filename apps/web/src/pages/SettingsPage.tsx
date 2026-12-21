@@ -4,6 +4,7 @@ import { del, fmtUsd, get, post, put, timeAgo, type ProviderInfo } from '../api'
 import { useBalances, useProviders, type Balance } from '../hooks';
 import { useAuth } from '../auth';
 import { Field, Icon, Segmented, useCopy, useToast } from '../components/ui';
+import { ComfyPanel } from '../components/ComfyPanel';
 
 interface Key { id: string; provider: string; label: string; hint: string; status: string; info: Record<string, unknown>; createdAt: number; validatedAt: number | null }
 interface Token { id: string; name: string; prefix: string; scope: 'full' | 'catalog'; createdAt: number; lastUsedAt: number | null }
@@ -15,6 +16,7 @@ export function SettingsPage() {
       <div className="page">
         <div className="page-head"><div><h1>Settings<span style={{ color: 'var(--accent)' }}>.</span></h1><p>Your keys, your tokens, your control.</p></div><span className="chip"><Icon name="lock" size={12} /> Self-hosted & private</span></div>
         <ProviderKeys />
+        {useAuth().status?.user?.role === 'admin' && <ComfyPanel />}
         <ApiTokens />
         <Integrations />
         <Account />
@@ -43,6 +45,15 @@ function ProviderKeys() {
       <div className="panel-body">
         {providers.data?.items.map((p) => {
           const k = keys.data?.items.find((x) => x.provider === p.id);
+          if (p.instance) {
+            return (
+              <div key={p.id} className="step-item" style={{ alignItems: 'flex-start', padding: 12, flexDirection: 'column', gap: 8 }}>
+                <div className="row"><strong>{p.name}</strong>{p.configured ? <span className="chip green">set up for this instance</span> : <span className="chip">not set up</span>}</div>
+                <span className="small muted">{p.description}</span>
+                {!p.configured && <span className="small muted">{p.instance.help}</span>}
+              </div>
+            );
+          }
           return (
             <div key={p.id} className="step-item" style={{ alignItems: 'flex-start', padding: 12, flexDirection: 'column', gap: 8 }}>
               <div className="row between" style={{ width: '100%' }}>

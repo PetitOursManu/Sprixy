@@ -2,6 +2,8 @@ import { config } from '../config.js';
 import { falAdapter } from './fal.js';
 import { openRouterAdapter } from './openrouter.js';
 import { pixelEngineAdapter } from './pixelengine.js';
+import { replicateAdapter } from './replicate.js';
+import { comfyAdapter } from './comfyui.js';
 import type { ProviderAdapter, ProviderId, ModelDef, Capability } from './types.js';
 import { badRequest } from '../lib/errors.js';
 import { customModelDefs, isCustomModelId } from './customDefs.js';
@@ -15,6 +17,8 @@ export const PROVIDERS: Record<ProviderId, ProviderAdapter> = {
   openrouter: openRouterAdapter(),
   // Pixel Engine asks clients to poll every 3–5 s (tests use a faster interval).
   pixelengine: pixelEngineAdapter(config.pollIntervalMs < 1000 ? config.pollIntervalMs : 3000),
+  replicate: replicateAdapter(config.pollIntervalMs < 1000 ? config.pollIntervalMs : 2000),
+  comfyui: comfyAdapter(config.pollIntervalMs),
 };
 
 export function getProvider(id: string): ProviderAdapter {

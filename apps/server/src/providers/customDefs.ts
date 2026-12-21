@@ -18,6 +18,7 @@ export interface CustomModelRow {
   choices_json: string;
   schema_json: string;
   price_json: string | null;
+  extra_json?: string | null;
   created_at: number;
   updated_at: number;
 }
@@ -51,7 +52,7 @@ export function customRowToModel(r: CustomModelRow): ModelDef | null {
     speed: 3,
     tags: ['custom', ...(r.category ? [r.category] : [])],
     singleImage: mapping.output.media === 'image' && !mapping.numImages,
-    custom: { rowId: r.id, mapping, price },
+    custom: { rowId: r.id, mapping, price, extra: parseJson<Record<string, unknown> | undefined>(r.extra_json, undefined) },
   };
 }
 

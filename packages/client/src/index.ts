@@ -159,6 +159,14 @@ export class SprixyClient {
   processAsset(id: string, steps: unknown[], mode: 'preview' | 'replace' | 'new' = 'new') { return this.request('POST', `/api/v1/assets/${id}/process`, { steps, mode }); }
   importImage(body: { projectId: string; image: string; name?: string; kind?: string; pipeline?: unknown[]; tags?: string[] }) { return this.request<Asset>('POST', '/api/v1/assets/import', body); }
   usage(days = 30) { return this.request('GET', `/api/v1/usage?days=${days}`); }
+  /** ComfyUI workflows available as models (`comfyui:<id>`). Configuring the server and workflows is admin-only. */
+  listComfyWorkflows() { return this.request<{ configured: boolean; items: { id: string; modelId: string; name: string; capability: string }[] }>('GET', '/api/v1/comfyui/workflows'); }
+  getComfySettings() { return this.request<{ configured: boolean; baseUrl: string | null; hasAuthHeader: boolean; status: { ok: boolean; version: string | null; message: string } }>('GET', '/api/v1/admin/comfyui'); }
+  setComfySettings(body: { baseUrl: string | null; authHeader?: string | null }) { return this.request('PUT', '/api/v1/admin/comfyui', body); }
+  saveComfyWorkflow(body: { name: string; description?: string; capability: 'txt2img' | 'edit' | 'img2img' | 'removeBg'; workflow: Record<string, unknown>; io: Record<string, unknown> }, id?: string) {
+    return this.request(id ? 'PUT' : 'POST', id ? `/api/v1/admin/comfyui/workflows/${encodeURIComponent(id)}` : '/api/v1/admin/comfyui/workflows', body);
+  }
+  deleteComfyWorkflow(id: string) { return this.request('DELETE', `/api/v1/admin/comfyui/workflows/${encodeURIComponent(id)}`); }
   /** Per-provider settings, e.g. `usdPerCredit` for providers billing in credits (Pixel Engine). */
   getProviderSettings(provider: string) { return this.request<{ usdPerCredit: number | null; defaultUsdPerCredit: number | null }>('GET', `/api/v1/providers/${encodeURIComponent(provider)}/settings`); }
   setProviderSettings(provider: string, body: { usdPerCredit: number | null }) { return this.request<{ usdPerCredit: number | null; defaultUsdPerCredit: number | null }>('PUT', `/api/v1/providers/${encodeURIComponent(provider)}/settings`, body); }

@@ -38,9 +38,9 @@ export function ModelsPage() {
         {!providers.isLoading && !current && <Empty title="No provider lets Sprixy browse its models">Add a key for a provider such as fal.ai in Settings.</Empty>}
         {current && (
           <>
-            {!current.configured && <div className="notice warn small">No {current.name} key yet: you can browse and add models, but not run them. <Link to="/settings">Add a key →</Link></div>}
+            {!current.configured && <div className="notice warn small">No {current.name} key yet: {current.id === 'fal' ? 'you can browse and add models, but not run them' : 'add one to browse and add its models'}. <Link to="/settings">Add a key →</Link></div>}
             <AddedModels provider={current.id} />
-            <SearchCatalog provider={current.id} providerName={current.name} />
+            <SearchCatalog provider={current.id} providerName={current.name} example={current.modelIdExample} />
           </>
         )}
       </div>
@@ -61,7 +61,7 @@ function useRefreshModels() {
   };
 }
 
-function SearchCatalog({ provider, providerName }: { provider: string; providerName: string }) {
+function SearchCatalog({ provider, providerName, example }: { provider: string; providerName: string; example: string | null }) {
   const toast = useToast();
   const refresh = useRefreshModels();
   const [q, setQ] = useState('');
@@ -96,7 +96,7 @@ function SearchCatalog({ provider, providerName }: { provider: string; providerN
           </select>
         </div>
         <div className="row">
-          <input className="input mono grow" placeholder="…or paste a model id, e.g. fal-ai/nano-banana/edit" value={manual} onChange={(e) => setManual(e.target.value)} />
+          <input className="input mono grow" placeholder={`…or paste a model id${example ? `, e.g. ${example}` : ''}`} value={manual} onChange={(e) => setManual(e.target.value)} />
           <button className="btn primary" disabled={manual.trim().length < 3 || add.isPending} onClick={() => add.mutate(manual.trim())}><Icon name="plus" size={14} /> Add</button>
         </div>
         {results.isLoading && <Spinner />}

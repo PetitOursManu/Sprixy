@@ -83,7 +83,7 @@ function analyse(detail: RemoteModelDetail, schemas: SchemaSet, choices: Analysi
   return analyzeSchemas(schemas, { endpoint: detail.endpoint, name: detail.name, category: detail.category ?? undefined, description: detail.description, tags: detail.tags }, choices);
 }
 
-function persist(userId: string, provider: string, detail: Pick<RemoteModelDetail, 'endpoint' | 'name' | 'description' | 'category' | 'price'>, schemaJson: string, a: SchemaAnalysis, choices: AnalysisChoices, existing?: CustomModelRow): CustomModelDto {
+function persist(userId: string, provider: string, detail: Pick<RemoteModelDetail, 'endpoint' | 'name' | 'description' | 'category' | 'price' | 'extra'>, schemaJson: string, a: SchemaAnalysis, choices: AnalysisChoices, existing?: CustomModelRow): CustomModelDto {
   const db = getDb();
   const status = a.choices.length ? 'needs_confirmation' : 'ready';
   const analysis = JSON.stringify({ choices: a.choices, warnings: a.warnings, usedFields: a.usedFields });
@@ -91,15 +91,16 @@ function persist(userId: string, provider: string, detail: Pick<RemoteModelDetai
   const id = existing?.id ?? newId('mdl_');
   if (existing) {
     db.run(
-      `UPDATE custom_models SET name=?, description=?, category=?, status=?, capabilities_json=?, mapping_json=?, analysis_json=?, choices_json=?, schema_json=?, price_json=?, updated_at=? WHERE id=?`,
-      detail.name, detail.description, detail.category, status, JSON.stringify(a.capabilities), JSON.stringify(a.mapping), analysis, JSON.stringify(choices), schemaJson, JSON.stringify(detail.price), now, id,
+      `UPDATE custom_models SET name=?, description=?, category=?, status=?, capabilities_json=?, mapping_json=?, analysis_json=?, choices_json=?, schema_json=?, price_json=?, extra_json=COALESCE(?, extra_json), updated_at=? WHERE id=?`,
+      detail.name, detail.description, detail.category, status, JSON.stringify(a.capabilities), JSON.stringify(a.mapping), analysis, JSON.stringify(choices), schemaJson, JSON.stringify(detail.price),
+      detail.extra ? JSON.stringify(detail.extra) : null, now, id,
     );
   } else {
     db.run(
-      `INSERT INTO custom_models (id,user_id,provider,endpoint,name,description,category,status,capabilities_json,mapping_json,analysis_json,choices_json,schema_json,price_json,created_at,updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO custom_models (id,user_id,provider,endpoint,name,description,category,status,capabilities_json,mapping_json,analysis_json,choices_json,schema_json,price_json,extra_json,created_at,updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       id, userId, provider, detail.endpoint, detail.name, detail.description, detail.category, status, JSON.stringify(a.capabilities), JSON.stringify(a.mapping), analysis,
-      JSON.stringify(choices), schemaJson, JSON.stringify(detail.price), now, now,
+      JSON.stringify(choices), schemaJson, JSON.stringify(detail.price), detail.extra ? JSON.stringify(detail.extra) : null, now, now,
     );
   }
   return customModelDto(getRow(userId, id));
