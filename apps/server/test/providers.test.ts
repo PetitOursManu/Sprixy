@@ -129,3 +129,148 @@ describe('fal jobs over HTTP', () => {
     expect((await t.call('GET', '/api/v1/generations/gen_lost')).json()).toMatchObject({ status: 'failed', error: 'Interrupted by a server restart' });
   });
 });
+
+describe('models added by id (fal.ai)', () => {
+  const { readFileSync } = require('node:fs') as typeof import('node:fs');
+  const pathMod = require('node:path') as typeof import('node:path');
+  const fixtureModel = (file: string, override: Record<string, unknown> = {}) => ({ ...JSON.parse(readFileSync(pathMod.join(__dirname, 'fixtures/fal', `${file}.json`), 'utf8')), ...override });
+
+  /** fal Platform API: model lookup (with OpenAPI), search, price, estimate. */
+  function falPlatform(m: ProviderMock, models: Record<string, ReturnType<typeof fixtureModel>>, opts: { unit?: string; estimate?: string | null } = {}) {
+    m.on('GET', 'api.fal.ai', '/v1/models', (r) => {
+      const id = r.query.get('endpoint_id');
+      if (id) return models[id] ? { json: { models: [models[id]], next_cursor: null, has_more: false } } : { status: 404, json: { error: { type: 'not_found', message: 'Endpoint(s) not found' } } };
+      const q = (r.query.get('q') ?? '').toLowerCase();
+      const items = Object.values(models).filter((x) => x.endpoint_id.includes(q)).map(({ openapi: _o, ...rest }) => rest);
+      return { json: { models: items, next_cursor: null, has_more: false } };
+    });
+    m.on('GET', 'api.fal.ai', '/v1/models/pricing', (r) => ({ json: { prices: [{ endpoint_id: r.query.get('endpoint_id'), unit_price: (opts.unit ?? 'image') === 'image' ? 0.039 : 0.0004, unit: opts.unit ?? 'image', currency: 'USD' }], next_cursor: null, has_more: false } }));
+    m.on('POST', 'api.fal.ai', '/v1/models/pricing/estimate', () => ({ json: opts.estimate === null ? { currency: 'USD', status: 'partial', confidence: 'unavailable', cost_total: null } : { currency: 'USD', status: 'complete', confidence: 'approximate', cost_total: opts.estimate ?? '0.012000000' } }));
+  }
+
+  let assetId = '';
+
+  it('searches the provider catalog and adds an edit model, ready at once', async () => {
+    falPlatform(mock, { 'fal-ai/nano-banana/edit': fixtureModel('fal-ai_nano-banana_edit') });
+    const found = await t.call('GET', '/api/v1/providers/fal/models/search?q=banana');
+    expect(found.statusCode).toBe(200);
+    expect(found.json().items).toEqual([expect.objectContaining({ endpoint: 'fal-ai/nano-banana/edit', added: false })]);
+
+    const added = await t.call('POST', '/api/v1/models/custom', { provider: 'fal', endpoint: 'fal-ai/nano-banana/edit' });
+    expect(added.statusCode).toBe(201);
+    expect(added.json()).toMatchObject({ status: 'ready', capabilities: ['edit'], modelId: 'fal:custom/fal-ai/nano-banana/edit', price: { unit: 'image', usd: 0.039 } });
+    const edit = (await t.call('GET', '/api/v1/models?capability=edit')).json().items;
+    expect(edit.find((m: { id: string }) => m.id === 'fal:custom/fal-ai/nano-banana/edit')).toMatchObject({ custom: true, available: true, pricing: { unit: 'image', usd: 0.039 } });
+    expect((await t.call('GET', '/api/v1/providers/fal/models/search?q=banana')).json().items[0].added).toBe(true);
+  });
+
+  it('runs a job with the added model, its parameters mapped from the schema', async () => {
+    const { toDataUri } = await import('../src/lib/images.js');
+    assetId = (await t.call('POST', '/api/v1/assets/import', { projectId, image: toDataUri(png), name: 'Hero', kind: 'character', pipeline: [{ op: 'removeBackground' }, { op: 'pixelize', width: 16, height: 16 }] })).json().id;
+    falPlatform(mock, { 'fal-ai/nano-banana/edit': fixtureModel('fal-ai_nano-banana_edit') });
+    falQueue(mock, 'fal-ai/nano-banana/edit');
+    const est = await t.call('POST', '/api/v1/generations/estimate', { task: 'variant', assetId, prompt: 'red armor', modelId: 'fal:custom/fal-ai/nano-banana/edit' });
+    expect(est.json()).toMatchObject({ needsCostCap: false, estimate: { usd: 0.039, source: 'live' } });
+    const job = await t.call('POST', '/api/v1/generations', { task: 'variant', assetId, prompt: 'red armor', modelId: 'fal:custom/fal-ai/nano-banana/edit' });
+    expect(job.statusCode).toBe(202);
+    const g = await t.waitJob(job.json().id);
+    expect(g.status, String(g.error)).toBe('succeeded');
+    const body = mock.callsTo('queue.fal.run', '/fal-ai/nano-banana/edit', 'POST')[0].json<Record<string, unknown>>();
+    expect(body).toMatchObject({ output_format: 'png', num_images: 1 });
+    expect((body.image_urls as string[])[0]).toMatch(/^data:image\/png;base64,/);
+    expect(typeof body.prompt).toBe('string');
+    expect(body).not.toHaveProperty('strength');
+    expect(g.actualCost).toBeCloseTo(0.039);
+  });
+
+  it('refuses invalid, unknown and incompatible models without storing them', async () => {
+    const t2v = fixtureModel('fal-ai_wan_v2.2-a14b_image-to-video', { endpoint_id: 'x/text-to-video' });
+    const paths = t2v.openapi.paths as Record<string, { post?: { requestBody: { content: { 'application/json': { schema: { $ref: string } } } } } }>;
+    const ref = Object.values(paths).find((p) => p.post)!.post!.requestBody.content['application/json'].schema.$ref.split('/').pop()!;
+    const schema = t2v.openapi.components.schemas[ref];
+    schema.required = ['prompt'];
+    delete schema.properties.image_url;
+    falPlatform(mock, { 'x/text-to-video': t2v });
+    expect((await t.call('POST', '/api/v1/models/custom', { provider: 'fal', endpoint: 'https://evil.example/x' })).json().error.code).toBe('INVALID_MODEL_ID');
+    expect((await t.call('POST', '/api/v1/models/custom', { provider: 'fal', endpoint: 'fal-ai/../../admin' })).json().error.code).toBe('INVALID_MODEL_ID');
+    const missing = await t.call('POST', '/api/v1/models/custom', { provider: 'fal', endpoint: 'fal-ai/does-not-exist' });
+    expect(missing.statusCode).toBe(404);
+    const bad = await t.call('POST', '/api/v1/models/custom', { provider: 'fal', endpoint: 'x/text-to-video' });
+    expect(bad.statusCode).toBe(422);
+    expect(bad.json().error.message).toContain('Text-to-video');
+    expect(mock.callsTo('evil.example')).toHaveLength(0);
+    const list = (await t.call('GET', '/api/v1/models/custom')).json().items.map((m: { endpoint: string }) => m.endpoint);
+    expect(list).toEqual(['fal-ai/nano-banana/edit']);
+  });
+
+  it('waits for confirmation when the task is ambiguous', async () => {
+    falPlatform(mock, { 'someone/upscaler': fixtureModel('fal-ai_birefnet_v2', { endpoint_id: 'someone/upscaler', metadata: { display_name: 'Upscaler', category: 'image-to-image', tags: [] } }) });
+    const added = (await t.call('POST', '/api/v1/models/custom', { provider: 'fal', endpoint: 'someone/upscaler' })).json();
+    expect(added).toMatchObject({ status: 'needs_confirmation', capabilities: [], choices: [{ key: 'capability', options: ['removeBg'] }] });
+    const models = (await t.call('GET', '/api/v1/models')).json().items.map((m: { id: string }) => m.id);
+    expect(models).not.toContain('fal:custom/someone/upscaler');
+    const confirmed = await t.call('PATCH', `/api/v1/models/custom/${added.id}`, { choices: { capability: 'removeBg' } });
+    expect(confirmed.json()).toMatchObject({ status: 'ready', capabilities: ['removeBg'], choices: [] });
+    expect((await t.call('GET', '/api/v1/models?capability=removeBg')).json().items.map((m: { id: string }) => m.id)).toContain('fal:custom/someone/upscaler');
+    expect((await t.call('DELETE', `/api/v1/models/custom/${added.id}`)).json()).toEqual({ ok: true });
+  });
+
+  it('asks for a cost ceiling when the price is unknown, and counts it against the budgets', async () => {
+    falPlatform(mock, { 'fal-ai/flux-2/klein/9b/edit': fixtureModel('fal-ai_flux-2_klein_9b_edit') }, { unit: 'gpu seconds', estimate: null });
+    await t.call('POST', '/api/v1/models/custom', { provider: 'fal', endpoint: 'fal-ai/flux-2/klein/9b/edit' });
+    falQueue(mock, 'fal-ai/flux-2/klein/9b/edit');
+    const spec = { task: 'variant', assetId, prompt: 'blue cape', modelId: 'fal:custom/fal-ai/flux-2/klein/9b/edit' };
+    expect((await t.call('POST', '/api/v1/generations/estimate', spec)).json()).toMatchObject({ needsCostCap: true, estimate: { usd: null, source: 'unknown' } });
+    const refused = await t.call('POST', '/api/v1/generations', spec);
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().error.code).toBe('COST_UNKNOWN');
+
+    await t.call('PUT', '/api/v1/budget', { monthlyBudgetUsd: null, dailyBudgetUsd: null, maxCostPerJobUsd: 0.01, dailyJobLimit: null });
+    const overBudget = await t.call('POST', '/api/v1/generations', { ...spec, maxCostUsd: 0.05 });
+    expect(overBudget.statusCode).toBe(402);
+    await t.call('PUT', '/api/v1/budget', { monthlyBudgetUsd: null, dailyBudgetUsd: null, maxCostPerJobUsd: null, dailyJobLimit: null });
+
+    const ok = await t.call('POST', '/api/v1/generations', { ...spec, maxCostUsd: 0.05 });
+    expect(ok.statusCode).toBe(202);
+    expect(ok.json()).toMatchObject({ estimatedCost: 0.05, costSource: 'ceiling' });
+    const g = await t.waitJob(ok.json().id);
+    expect(g).toMatchObject({ status: 'succeeded', actualCost: 0.05, costSource: 'ceiling' });
+  });
+
+  it('uses the provider estimate when the unit cannot be computed, and refuses a job above maxCostUsd', async () => {
+    falPlatform(mock, { 'fal-ai/flux-2/klein/9b/edit': fixtureModel('fal-ai_flux-2_klein_9b_edit') }, { unit: 'gpu seconds', estimate: '0.012000000' });
+    const spec = { task: 'variant', assetId, prompt: 'gold crown', modelId: 'fal:custom/fal-ai/flux-2/klein/9b/edit' };
+    expect((await t.call('POST', '/api/v1/generations/estimate', spec)).json()).toMatchObject({ needsCostCap: false, estimate: { usd: 0.012, source: 'live' } });
+    const capped = await t.call('POST', '/api/v1/generations', { ...spec, maxCostUsd: 0.005 });
+    expect(capped.statusCode).toBe(402);
+    expect(capped.json().error.message).toContain('maxCostUsd');
+  });
+});
+
+describe('MCP tools for added models', () => {
+  it('lists, adds and configures models through MCP', async () => {
+    const listed = await t.mcp('sprixy_list_added_models');
+    expect(listed.data.items.map((m: { endpoint: string }) => m.endpoint)).toContain('fal-ai/nano-banana/edit');
+    const models = await t.mcp('sprixy_list_models', { capability: 'edit' });
+    expect(models.data.items).toContainEqual(expect.objectContaining({ id: 'fal:custom/fal-ai/nano-banana/edit', custom: true }));
+    const bad = await t.mcp('sprixy_add_model', { provider: 'fal', endpoint: 'not a model id' });
+    expect(bad.isError).toBe(true);
+    expect(String(bad.data)).toContain('INVALID_MODEL_ID');
+  });
+});
+
+describe('fal catalog with a rejected key', () => {
+  it('still searches and adds models (the catalog is public)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const pathMod = await import('node:path');
+    const fx = JSON.parse(readFileSync(pathMod.join(__dirname, 'fixtures/fal', 'fal-ai_z-image_turbo.json'), 'utf8'));
+    mock.on('GET', 'api.fal.ai', '/v1/models', (r) => (r.headers.authorization
+      ? { status: 401, json: { error: { type: 'authorization_error', message: 'Invalid API key' } } }
+      : { json: { models: [{ ...fx, endpoint_id: 'someone/zimage-copy' }], next_cursor: null, has_more: false } }));
+    mock.on('GET', 'api.fal.ai', '/v1/models/pricing', () => ({ status: 401, json: { error: { message: 'Invalid API key' } } }));
+    expect((await t.call('GET', '/api/v1/providers/fal/models/search?q=zimage')).json().items).toHaveLength(1);
+    const added = await t.call('POST', '/api/v1/models/custom', { provider: 'fal', endpoint: 'someone/zimage-copy' });
+    expect(added.statusCode).toBe(201);
+    expect(added.json()).toMatchObject({ status: 'ready', capabilities: ['txt2img'], price: null });
+  });
+});

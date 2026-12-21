@@ -30,6 +30,9 @@ const postprocess = z.object({
   dither: z.enum(DITHER).optional(),
 }).optional();
 
+/** Paid tools accept a cost ceiling: required for unknown prices, and refuses a job estimated above it. */
+const maxCostUsd = z.number().positive().optional().describe('Most you accept to pay for this job (USD). Required when sprixy_estimate_cost returns needsCostCap: true (unknown price); the job is refused if its estimate is higher.');
+
 const stepSchema = z.record(z.string(), z.unknown()).describe('A processing step: { "op": "<op>", ...params }. Call sprixy_get_capabilities for the list of ops.');
 
 export function createSprixyMcpServer(client: SprixyClient, opts: SprixyMcpOptions = {}): McpServer {
@@ -112,19 +115,49 @@ export function createSprixyMcpServer(client: SprixyClient, opts: SprixyMcpOptio
   // ── Models, cost, usage ──
   server.registerTool('sprixy_list_models', {
     title: 'List AI models',
-    description: 'List available models with capabilities (txt2img, img2img, edit, animate, removeBg, train), list price, quality/speed ratings and whether the user has a key for the provider.',
+    description: 'List available models with capabilities (txt2img, img2img, edit, animate, removeBg, train), list price, quality/speed ratings and whether the user has a key for the provider. Includes the models the user added by id (custom: true); add more with sprixy_add_model.',
     inputSchema: { capability: z.enum(['txt2img', 'img2img', 'edit', 'animate', 'removeBg', 'train']).optional() },
   }, guard(async ({ capability }) => {
     const r = await client.listModels(capability);
-    const items = (r.items as { id: string; name: string; capabilities: string[]; pricing: unknown; quality: number; speed: number; available: boolean; dynamic?: boolean }[])
+    const items = (r.items as { id: string; name: string; provider: string; capabilities: string[]; pricing: unknown; quality: number; speed: number; available: boolean; dynamic?: boolean; custom?: boolean }[])
       .filter((m) => !m.dynamic || m.available)
-      .map((m) => ({ id: m.id, name: m.name, capabilities: m.capabilities, pricing: m.pricing, quality: m.quality, speed: m.speed, available: m.available }));
+      .map((m) => ({ id: m.id, name: m.name, provider: m.provider, capabilities: m.capabilities, pricing: m.pricing, quality: m.quality, speed: m.speed, available: m.available, ...(m.custom ? { custom: true } : {}) }));
     return { content: [json({ defaults: r.defaults, items })] };
   }));
 
+  server.registerTool('sprixy_search_provider_models', {
+    title: 'Search a provider catalog',
+    description: "Search a provider's own model catalog (fal.ai: every endpoint) to find a model to add with sprixy_add_model. Free. `added` tells whether you already added it.",
+    inputSchema: { provider: z.string().describe('Provider id, e.g. fal'), query: z.string().optional().describe('Free text, e.g. "pixel art", "edit", "image to video"'), category: z.string().optional().describe('e.g. text-to-image, image-to-image, image-to-video'), cursor: z.string().optional() },
+  }, guard(async ({ provider, query, category, cursor }) => ({ content: [json(await client.searchProviderModels(provider, { q: query, category, cursor }))] })));
+
+  server.registerTool('sprixy_add_model', {
+    title: 'Add a model by id',
+    description: "Add any model of a provider by its id (fal.ai endpoint id such as fal-ai/nano-banana/edit). Sprixy reads its schema, deduces what it can do (txt2img, edit, img2img, animate, removeBg) and maps the parameters. status 'ready' = usable now with modelId; 'needs_confirmation' = answer `choices` with sprixy_configure_model; incompatible models are refused with the reason. Free (no generation).",
+    inputSchema: { provider: z.string().describe('Provider id, e.g. fal'), endpoint: z.string().describe('The model id at the provider'), image: z.string().optional().describe('Input field for the image, if you already know the choice'), capability: z.enum(['removeBg']).optional() },
+  }, guard(async ({ provider, endpoint, image, capability }) => ({ content: [json(await client.addCustomModel({ provider, endpoint, choices: image || capability ? { image, capability } : undefined }))] })));
+
+  server.registerTool('sprixy_configure_model', {
+    title: 'Configure an added model',
+    description: 'Answer the pending choices of an added model (which input field receives the image; confirm an image-only model removes backgrounds), rename it, or refresh its schema and price from the provider. `id` is the added model id (mdl_…), from sprixy_add_model or sprixy_list_added_models.',
+    inputSchema: { id: z.string(), name: z.string().optional(), image: z.string().optional(), capability: z.enum(['removeBg']).optional(), refresh: z.boolean().optional() },
+  }, guard(async ({ id, name, image, capability, refresh }) => ({ content: [json(await client.updateCustomModel(id, { name, refresh, choices: image || capability ? { image, capability } : undefined }))] })));
+
+  server.registerTool('sprixy_list_added_models', {
+    title: 'List added models',
+    description: 'Models you added by id, with their status, capabilities, parameter mapping, pending choices and price.',
+    inputSchema: { provider: z.string().optional() },
+  }, guard(async ({ provider }) => ({ content: [json(await client.listCustomModels(provider))] })));
+
+  server.registerTool('sprixy_remove_model', {
+    title: 'Remove an added model',
+    description: 'Remove a model you added by id (mdl_…). Assets made with it are kept.',
+    inputSchema: { id: z.string() },
+  }, guard(async ({ id }) => ({ content: [json(await client.deleteCustomModel(id))] })));
+
   server.registerTool('sprixy_estimate_cost', {
     title: 'Estimate job cost',
-    description: 'Estimate the cost of a job WITHOUT running it. `job` uses the same shape as the generation tools, with a `task` field: generate | variant | directions | animate | removeBg | train.',
+    description: 'Estimate the cost of a job WITHOUT running it. `job` uses the same shape as the generation tools, with a `task` field: generate | variant | directions | animate | removeBg | train. needsCostCap: true means the price is unknown: pass maxCostUsd (the most you accept to pay) to the generation tool.',
     inputSchema: { job: z.record(z.string(), z.unknown()) },
   }, guard(async ({ job }) => ({ content: [json(await client.estimate(job))] })));
 
@@ -167,6 +200,7 @@ export function createSprixyMcpServer(client: SprixyClient, opts: SprixyMcpOptio
       seed: z.number().int().optional(),
       tags: z.array(z.string()).optional(),
       postprocess,
+      maxCostUsd,
       wait: z.boolean().optional().describe('Wait for completion (default true)'),
     },
   }, guard(async ({ wait, ...spec }) => finish(await client.startJob({ task: 'generate', ...spec }), wait !== false)));
@@ -174,19 +208,19 @@ export function createSprixyMcpServer(client: SprixyClient, opts: SprixyMcpOptio
   server.registerTool('sprixy_create_variant', {
     title: 'Create variant',
     description: 'Create AI variant(s) of an existing asset (edit with the asset as reference), keeping its palette by default.',
-    inputSchema: { assetId: z.string(), prompt: z.string(), count: z.number().int().min(1).max(4).optional(), modelId: z.string().optional(), lockPalette: z.boolean().optional(), strength: z.number().min(0.05).max(1).optional(), wait: z.boolean().optional() },
+    inputSchema: { assetId: z.string(), prompt: z.string(), count: z.number().int().min(1).max(4).optional(), modelId: z.string().optional(), lockPalette: z.boolean().optional(), strength: z.number().min(0.05).max(1).optional(), maxCostUsd, wait: z.boolean().optional() },
   }, guard(async ({ wait, ...spec }) => finish(await client.startJob({ task: 'variant', ...spec }), wait !== false)));
 
   server.registerTool('sprixy_generate_directions', {
     title: 'Multi-direction character',
     description: 'Generate 4 or 8 facing directions of a character (west-facing views are mirrored for free) plus a direction spritesheet.',
-    inputSchema: { assetId: z.string(), directions: z.union([z.literal(4), z.literal(8)]).optional(), baseDirection: z.enum(['south', 'east']).optional(), modelId: z.string().optional(), wait: z.boolean().optional() },
+    inputSchema: { assetId: z.string(), directions: z.union([z.literal(4), z.literal(8)]).optional(), baseDirection: z.enum(['south', 'east']).optional(), modelId: z.string().optional(), maxCostUsd, wait: z.boolean().optional() },
   }, guard(async ({ wait, ...spec }) => finish(await client.startJob({ task: 'directions', ...spec }), wait !== false)));
 
   server.registerTool('sprixy_animate_asset', {
     title: 'Animate asset',
     description: "Animate a sprite: method 'video' (image-to-video model such as Wan, frames extracted and pixelized), 'sheet' (edit model draws a sprite sheet) or 'charsheet' (Qwen Image Edit 2511 + sprite-sheet LoRA: one call returns a 4-direction sheet of 32x48 frames with walk x3, attack x2 and hurt x1 per direction, plus a looping walk animation per direction; no action needed). Produces animation assets with frames.",
-    inputSchema: { assetId: z.string(), action: z.string().optional().describe('e.g. "walk cycle", "idle breathing", "sword attack" (required for video and sheet)'), method: z.enum(['video', 'sheet', 'charsheet']).optional(), frames: z.number().int().min(2).max(24).optional(), fps: z.number().int().min(2).max(30).optional(), modelId: z.string().optional(), wait: z.boolean().optional() },
+    inputSchema: { assetId: z.string(), action: z.string().optional().describe('e.g. "walk cycle", "idle breathing", "sword attack" (required for video and sheet)'), method: z.enum(['video', 'sheet', 'charsheet']).optional(), frames: z.number().int().min(2).max(24).optional(), fps: z.number().int().min(2).max(30).optional(), modelId: z.string().optional(), maxCostUsd, wait: z.boolean().optional() },
   }, guard(async ({ wait, ...spec }) => finish(await client.startJob({ task: 'animate', ...spec }), wait !== false)));
 
   server.registerTool('sprixy_edit_region', {
@@ -195,14 +229,14 @@ export function createSprixyMcpServer(client: SprixyClient, opts: SprixyMcpOptio
     inputSchema: {
       assetId: z.string(), prompt: z.string(),
       x: z.number().int().min(0), y: z.number().int().min(0), width: z.number().int().min(1), height: z.number().int().min(1),
-      modelId: z.string().optional(), lockPalette: z.boolean().optional(), wait: z.boolean().optional(),
+      modelId: z.string().optional(), lockPalette: z.boolean().optional(), maxCostUsd, wait: z.boolean().optional(),
     },
   }, guard(async ({ wait, x, y, width, height, ...rest }) => finish(await client.startJob({ task: 'inpaint', rect: { x, y, w: width, h: height }, ...rest }), wait !== false)));
 
   server.registerTool('sprixy_remove_background_ai', {
     title: 'AI background removal',
     description: 'Remove a complex background with an AI model (BiRefNet). For flat backgrounds prefer the free sprixy_process_asset with { op: "removeBackground" }.',
-    inputSchema: { assetId: z.string(), modelId: z.string().optional(), wait: z.boolean().optional() },
+    inputSchema: { assetId: z.string(), modelId: z.string().optional(), maxCostUsd, wait: z.boolean().optional() },
   }, guard(async ({ wait, ...spec }) => finish(await client.startJob({ task: 'removeBg', ...spec }), wait !== false)));
 
   server.registerTool('sprixy_get_generation', {

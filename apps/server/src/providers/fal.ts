@@ -1,7 +1,8 @@
-import type { ProviderAdapter, ModelDef, TaskRequest, TaskResult, RunContext, CostEstimate, ImageInput, ProviderHandle } from './types.js';
+import type { ProviderAdapter, ModelDef, TaskRequest, TaskResult, RunContext, CostEstimate, ImageInput, ProviderHandle, RemoteModel, RemoteModelDetail } from './types.js';
 import { megapixels } from './types.js';
 import { FAL_MODELS } from './catalog.js';
-import { ProviderError } from '../lib/errors.js';
+import { HttpError, ProviderError } from '../lib/errors.js';
+import { buildMappedInput, falSchemaSet, isValidEndpointId, mappedOutputUrls, type JsonSchema, type MappedRequest } from './schemaMapping.js';
 
 const QUEUE = 'https://queue.fal.run';
 const PLATFORM = 'https://api.fal.ai/v1';
@@ -42,18 +43,18 @@ export async function falUpload(key: string, img: ImageInput | { data: Buffer; m
 }
 
 /** Live unit prices (cached 6h per endpoint). */
-const priceCache = new Map<string, { at: number; unitPrice: number; unit: string }>();
-async function livePrice(endpoint: string, key?: string): Promise<{ unitPrice: number; unit: string } | null> {
+const priceCache = new Map<string, { at: number; unitPrice: number; unit: string; currency: string }>();
+async function livePrice(endpoint: string, key?: string): Promise<{ unitPrice: number; unit: string; currency: string } | null> {
   const hit = priceCache.get(endpoint);
   if (hit && Date.now() - hit.at < 6 * 3600_000) return hit;
   if (!key) return null;
   try {
     const res = await fetch(`${PLATFORM}/models/pricing?endpoint_id=${encodeURIComponent(endpoint)}`, { headers: auth(key), signal: AbortSignal.timeout(6000) });
     if (!res.ok) return null;
-    const body = (await res.json()) as { prices?: { endpoint_id: string; unit_price: number; unit: string }[] };
+    const body = (await res.json()) as { prices?: { endpoint_id: string; unit_price: number; unit: string; currency?: string }[] };
     const p = body.prices?.find((x) => x.endpoint_id === endpoint);
     if (!p || typeof p.unit_price !== 'number') return null;
-    const v = { at: Date.now(), unitPrice: p.unit_price, unit: String(p.unit ?? '') };
+    const v = { at: Date.now(), unitPrice: p.unit_price, unit: String(p.unit ?? ''), currency: String(p.currency ?? 'USD') };
     priceCache.set(endpoint, v);
     return v;
   } catch {
@@ -61,8 +62,96 @@ async function livePrice(endpoint: string, key?: string): Promise<{ unitPrice: n
   }
 }
 
+/**
+ * fal's own cost estimate for a concrete input (never billed). Used for added models whose price unit Sprixy cannot
+ * compute itself (GPU seconds…). Cached 10 min per input.
+ */
+const estimateCache = new Map<string, { at: number; usd: number | null; confidence: string }>();
+async function falEstimate(endpoint: string, input: Record<string, unknown>, key: string): Promise<{ usd: number | null; confidence: string }> {
+  const cacheKey = `${endpoint}:${JSON.stringify(input)}`;
+  const hit = estimateCache.get(cacheKey);
+  if (hit && Date.now() - hit.at < 600_000) return hit;
+  try {
+    const res = await fetch(`${PLATFORM}/models/pricing/estimate`, {
+      method: 'POST',
+      headers: { ...auth(key), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: [{ endpoint_id: endpoint, input }] }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return { usd: null, confidence: 'unavailable' };
+    const b = (await res.json()) as { cost_total?: string | null; confidence?: string; currency?: string };
+    const usd = b.cost_total != null && (b.currency ?? 'USD') === 'USD' && b.confidence !== 'unavailable' ? Number(b.cost_total) : null;
+    const v = { at: Date.now(), usd: usd !== null && Number.isFinite(usd) ? usd : null, confidence: b.confidence ?? 'unavailable' };
+    estimateCache.set(cacheKey, v);
+    return v;
+  } catch {
+    return { usd: null, confidence: 'unavailable' };
+  }
+}
+
+/** Requests of a task, as fields an added model understands (image URLs are not needed to price a run). */
+function mappedRequest(req: TaskRequest): MappedRequest {
+  switch (req.task) {
+    case 'txt2img': return { prompt: req.prompt, negativePrompt: req.negativePrompt, width: req.width, height: req.height, numImages: req.numImages, seed: req.seed };
+    case 'edit': return { prompt: req.prompt, width: req.width, height: req.height, numImages: req.numImages, seed: req.seed };
+    case 'img2img': return { prompt: req.prompt, strength: req.strength, width: req.width, height: req.height, numImages: req.numImages, seed: req.seed };
+    case 'animate': return { prompt: req.prompt, negativePrompt: req.negativePrompt, numFrames: req.numFrames, fps: req.fps, resolution: req.resolution, seed: req.seed };
+    default: return {};
+  }
+}
+
+/** Cost of one run of an added model, from its unit price when the unit is simple, otherwise from fal's estimate API. */
+async function estimateCustom(model: ModelDef, req: TaskRequest, key?: string): Promise<CostEstimate> {
+  const price = (key ? await livePrice(model.endpoint, key) : null) ?? (model.custom!.price ? { unitPrice: model.custom!.price.usd, unit: model.custom!.price.unit, currency: model.custom!.price.currency } : null);
+  const n = 'numImages' in req ? req.numImages : 1;
+  if (price && price.currency === 'USD') {
+    const u = price.unit.toLowerCase();
+    const live = key ? 'live' as const : 'catalog' as const;
+    if (/megapixel|\bmp\b/.test(u) && 'width' in req) {
+      const mp = megapixels(req.width || 1024, req.height || 1024) * n;
+      const approx = req.task === 'edit' || req.task === 'img2img' ? ' (input megapixels may be billed too)' : '';
+      return { usd: price.unitPrice * mp, source: live, breakdown: `${mp.toFixed(2)} MP × $${price.unitPrice}/MP${approx}` };
+    }
+    if (/image/.test(u)) return { usd: price.unitPrice * n, source: live, breakdown: `${n} image(s) × $${price.unitPrice}` };
+    if (/video/.test(u)) return { usd: price.unitPrice, source: live, breakdown: `1 video × $${price.unitPrice}` };
+    if (/second/.test(u) && !/gpu|compute/.test(u) && req.task === 'animate') {
+      const s = req.numFrames / Math.max(1, req.fps);
+      return { usd: price.unitPrice * s, source: live, breakdown: `≈ ${s.toFixed(2)} s × $${price.unitPrice}/s (the model may round the duration)` };
+    }
+  }
+  if (key) {
+    const est = await falEstimate(model.endpoint, buildMappedInput(model.custom!.mapping, mappedRequest(req)), key);
+    if (est.usd !== null) return { usd: est.usd, source: 'live', breakdown: `fal.ai estimate (${est.confidence})` };
+  }
+  const known = price ? `$${price.unitPrice} per ${price.unit}` : 'no published price';
+  return { usd: null, source: 'unknown', breakdown: `${model.name}: ${known}, cost per run unknown` };
+}
+
+interface FalModel {
+  endpoint_id: string;
+  metadata?: { display_name?: string; category?: string; description?: string; status?: string; tags?: string[]; thumbnail_url?: string; kind?: string };
+  openapi?: JsonSchema | { error: unknown };
+}
+
+/**
+ * The model catalog is public: a key only raises rate limits. A key fal rejects (revoked, expired) must not block
+ * browsing or adding models, so the request is retried without it.
+ */
+async function catalogFetch(url: string, key: string | undefined, timeoutMs: number): Promise<Response> {
+  const res = await fetch(url, { headers: key ? auth(key) : {}, signal: AbortSignal.timeout(timeoutMs) });
+  if (key && (res.status === 401 || res.status === 403)) return fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+  return res;
+}
+
+function remoteModel(m: FalModel): RemoteModel {
+  const md = m.metadata ?? {};
+  const thumb = typeof md.thumbnail_url === 'string' && md.thumbnail_url.startsWith('https://') ? md.thumbnail_url : null;
+  return { endpoint: m.endpoint_id, name: md.display_name ?? m.endpoint_id, category: md.category ?? null, description: (md.description ?? '').slice(0, 500), thumbnailUrl: thumb, status: md.status ?? null };
+}
+
 /** Pick the concrete fal endpoint for a request (LoRA / edit variants live on separate endpoints). */
 export function resolveEndpoint(model: ModelDef, req: TaskRequest): string {
+  if (model.custom) return model.endpoint;
   const hasLoras = 'loras' in req && !!req.loras?.length;
   if (req.task === 'edit') {
     if (!model.editEndpoint) throw new ProviderError('fal', `${model.name} does not support editing`);
@@ -76,7 +165,18 @@ function imageSize(w?: number, h?: number) {
   return { width: Math.round(w / 16) * 16 || 16, height: Math.round(h / 16) * 16 || 16 };
 }
 
+/** Input of a model added by id: Sprixy's request mapped onto the fields its schema declares. */
+async function buildCustomInput(model: ModelDef, req: TaskRequest, key: string): Promise<Record<string, unknown>> {
+  const upload = (ims: ImageInput[]) => Promise.all(ims.slice(0, model.maxRefs || 1).map((im, i) => falUpload(key, im, `input${i}`)));
+  const r = mappedRequest(req);
+  if (req.task === 'edit') r.imageUrls = await upload(req.images);
+  else if (req.task === 'img2img' || req.task === 'animate' || req.task === 'removeBg') r.imageUrls = await upload([req.image]);
+  else if (req.task !== 'txt2img') throw new ProviderError('fal', `${model.name} cannot run "${req.task}"`);
+  return buildMappedInput(model.custom!.mapping, r);
+}
+
 async function buildInput(model: ModelDef, req: TaskRequest, key: string): Promise<Record<string, unknown>> {
+  if (model.custom) return buildCustomInput(model, req, key);
   switch (req.task) {
     case 'txt2img':
       return {
@@ -145,7 +245,14 @@ async function buildInput(model: ModelDef, req: TaskRequest, key: string): Promi
   }
 }
 
-function parseOutput(body: Record<string, unknown>): TaskResult {
+function parseOutput(body: Record<string, unknown>, model?: ModelDef): TaskResult {
+  if (model?.custom) {
+    const out = model.custom.mapping.output;
+    const urls = mappedOutputUrls(out, body);
+    const seed = typeof body.seed === 'number' ? body.seed : undefined;
+    if (out.media === 'video') return { images: [], video: urls[0] ? { url: urls[0] } : undefined, seed, raw: body };
+    return { images: urls.map((url) => ({ url })), seed, raw: body };
+  }
   const images: TaskResult['images'] = [];
   const pushImg = (v: unknown) => {
     if (v && typeof v === 'object' && typeof (v as { url?: unknown }).url === 'string') images.push({ url: (v as { url: string }).url });
@@ -197,7 +304,7 @@ function requestUrls(handle: ProviderHandle) {
   };
 }
 
-async function waitForResult(handle: ProviderHandle, ctx: RunContext, pollMs: number): Promise<TaskResult> {
+async function waitForResult(handle: ProviderHandle, ctx: RunContext, pollMs: number, model?: ModelDef): Promise<TaskResult> {
   const { status: statusUrl, response: responseUrl } = requestUrls(handle);
   let lastPos: unknown;
   for (;;) {
@@ -213,7 +320,7 @@ async function waitForResult(handle: ProviderHandle, ctx: RunContext, pollMs: nu
     if (st.status === 'COMPLETED') {
       if (st.error) throw new ProviderError('fal', st.error);
       const out = await fetch(responseUrl, { headers: auth(ctx.apiKey), signal: ctx.signal });
-      return parseOutput(await falJson<Record<string, unknown>>(out, 'Result'));
+      return parseOutput(await falJson<Record<string, unknown>>(out, 'Result'), model);
     }
     throw new ProviderError('fal', `Unexpected status ${st.status}`);
   }
@@ -250,6 +357,36 @@ export function falAdapter(pollMs = 1500): ProviderAdapter {
       return FAL_MODELS;
     },
 
+    async searchModels(query, key) {
+      const qs = new URLSearchParams({ limit: '24', status: 'active' });
+      if (query.q) qs.set('q', query.q.slice(0, 200));
+      if (query.category) qs.set('category', query.category.slice(0, 60));
+      if (query.cursor) qs.set('cursor', query.cursor.slice(0, 200));
+      const res = await catalogFetch(`${PLATFORM}/models?${qs}`, key, 15_000);
+      const body = await falJson<{ models?: FalModel[]; next_cursor?: string | null }>(res, 'Model search');
+      return { items: (body.models ?? []).map(remoteModel), nextCursor: body.next_cursor ?? null };
+    },
+
+    async describeModel(endpoint, key) {
+      if (!isValidEndpointId(endpoint)) throw new HttpError(400, 'INVALID_MODEL_ID', 'Invalid fal.ai endpoint id (expected owner/name[/sub-path], e.g. fal-ai/flux-2/klein/9b/edit)');
+      const qs = new URLSearchParams({ endpoint_id: endpoint, expand: 'openapi-3.0' });
+      const res = await catalogFetch(`${PLATFORM}/models?${qs}`, key, 20_000);
+      if (res.status === 404) throw new HttpError(404, 'MODEL_NOT_FOUND', `fal.ai has no model "${endpoint}"`);
+      const body = await falJson<{ models?: FalModel[] }>(res, 'Model lookup');
+      const m = body.models?.find((x) => x.endpoint_id === endpoint);
+      if (!m) throw new HttpError(404, 'MODEL_NOT_FOUND', `fal.ai has no model "${endpoint}"`);
+      const doc = m.openapi && !('error' in m.openapi) ? (m.openapi as JsonSchema) : null;
+      const live = key ? await livePrice(endpoint, key) : null;
+      const detail: RemoteModelDetail = {
+        ...remoteModel(m),
+        kind: m.metadata?.kind ?? null,
+        tags: Array.isArray(m.metadata?.tags) ? m.metadata!.tags!.filter((t) => typeof t === 'string').slice(0, 20) : [],
+        schemas: doc ? falSchemaSet(doc) : null,
+        price: live ? { unit: live.unit, usd: live.unitPrice, currency: live.currency } : null,
+      };
+      return detail;
+    },
+
     async getBalance(key) {
       try {
         const res = await fetch(`${PLATFORM}/account/billing?expand=credits`, { headers: auth(key), signal: AbortSignal.timeout(8000) });
@@ -267,6 +404,7 @@ export function falAdapter(pollMs = 1500): ProviderAdapter {
     },
 
     async estimate(model, req, key): Promise<CostEstimate> {
+      if (model.custom) return estimateCustom(model, req, key);
       const endpoint = resolveEndpoint(model, req);
       const live = await livePrice(endpoint, key);
       const p = model.pricing;
@@ -317,11 +455,11 @@ export function falAdapter(pollMs = 1500): ProviderAdapter {
       const sub = await falJson<{ request_id: string; status_url?: string; response_url?: string; cancel_url?: string }>(res, 'Submit');
       const handle: ProviderHandle = { requestId: sub.request_id, statusUrl: sub.status_url, responseUrl: sub.response_url, cancelUrl: sub.cancel_url, endpoint };
       ctx.onSubmitted(handle);
-      return waitForResult(handle, ctx, pollMs);
+      return waitForResult(handle, ctx, pollMs, model);
     },
 
-    async resume(_model, handle, _req, ctx) {
-      return waitForResult(handle, ctx, pollMs);
+    async resume(model, handle, _req, ctx) {
+      return waitForResult(handle, ctx, pollMs, model);
     },
 
     async cancel(handle, key) {

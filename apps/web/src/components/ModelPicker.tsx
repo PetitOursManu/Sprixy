@@ -9,6 +9,7 @@ export function priceLabel(m: Model): string {
   if (p.unit === 'second') return p.perResolution ? Object.entries(p.perResolution).map(([r, v]) => `${r} $${v}/s`).join(' · ') : `$${p.usd}/s`;
   if (p.unit === 'step') return `$${(p.usd * 1000).toFixed(2)} / 1000 steps`;
   if (p.unit === 'token') return p.usd ? `≈ $${(p.usd * 1290).toFixed(4)}/image` : 'cost reported after run';
+  if (p.unit === 'unknown') return p.usd ? p.note ?? 'price per run unknown' : 'price unknown';
   return `$${p.usd}/${p.unit}`;
 }
 
@@ -38,7 +39,7 @@ export function ModelPicker({ capability, alsoCapability, value, onChange, allow
         {allowDefault && <option value="">Project / default ({all.find((m) => m.id === def)?.name ?? def})</option>}
         {groups.map((g) => (
           <optgroup key={g.provider} label={providerName(g.provider)}>
-            {g.models.map((m) => <option key={m.id} value={m.id}>{m.name}{m.size && !m.name.includes(m.size) ? ` (${m.size})` : ''}{m.available ? '' : ' — no key'} · {priceLabel(m)}</option>)}
+            {g.models.map((m) => <option key={m.id} value={m.id}>{m.name}{m.size && !m.name.includes(m.size) ? ` (${m.size})` : ''}{m.custom ? ' (added)' : ''}{m.available ? '' : ' — no key'} · {priceLabel(m)}</option>)}
           </optgroup>
         ))}
       </select>

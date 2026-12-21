@@ -1,0 +1,254 @@
+{
+ "endpoint_id": "fal-ai/nano-banana/edit",
+ "metadata": {
+  "display_name": "Nano Banana",
+  "category": "image-to-image",
+  "status": "active",
+  "tags": [
+   "image-editing"
+  ]
+ },
+ "openapi": {
+  "openapi": "3.1.0",
+  "paths": {
+   "/fal-ai/nano-banana/edit": {
+    "post": {
+     "requestBody": {
+      "required": true,
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NanoBananaEditInput"
+        }
+       }
+      }
+     }
+    }
+   },
+   "/fal-ai/nano-banana/edit/requests/{request_id}": {
+    "get": {
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/NanoBananaEditOutput"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "components": {
+   "schemas": {
+    "QueueStatus": {
+     "type": "object",
+     "properties": {
+      "status": {
+       "type": "string",
+       "enum": [
+        "IN_QUEUE",
+        "IN_PROGRESS",
+        "COMPLETED"
+       ]
+      },
+      "request_id": {
+       "type": "string"
+      },
+      "response_url": {
+       "type": "string"
+      },
+      "status_url": {
+       "type": "string"
+      },
+      "cancel_url": {
+       "type": "string"
+      },
+      "logs": {
+       "type": "object",
+       "additionalProperties": true
+      },
+      "metrics": {
+       "type": "object",
+       "additionalProperties": true
+      },
+      "queue_position": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "status",
+      "request_id"
+     ]
+    },
+    "NanoBananaEditInput": {
+     "properties": {
+      "aspect_ratio": {
+       "anyOf": [
+        {
+         "type": "string",
+         "enum": [
+          "auto",
+          "21:9",
+          "16:9",
+          "3:2",
+          "4:3",
+          "5:4",
+          "1:1",
+          "4:5",
+          "3:4",
+          "2:3",
+          "9:16"
+         ]
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": "auto"
+      },
+      "limit_generations": {
+       "type": "boolean",
+       "default": true
+      },
+      "prompt": {
+       "type": "string",
+       "maxLength": 50000,
+       "minLength": 3
+      },
+      "sync_mode": {
+       "type": "boolean",
+       "default": false
+      },
+      "seed": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "safety_tolerance": {
+       "type": "string",
+       "enum": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6"
+       ],
+       "default": "4"
+      },
+      "output_format": {
+       "type": "string",
+       "enum": [
+        "jpeg",
+        "png",
+        "webp"
+       ],
+       "default": "png"
+      },
+      "image_urls": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "num_images": {
+       "type": "integer",
+       "maximum": 4,
+       "minimum": 1,
+       "default": 1
+      }
+     },
+     "type": "object",
+     "required": [
+      "prompt",
+      "image_urls"
+     ]
+    },
+    "NanoBananaEditOutput": {
+     "properties": {
+      "images": {
+       "items": {
+        "$ref": "#/components/schemas/ImageFile"
+       },
+       "type": "array"
+      }
+     },
+     "type": "object",
+     "required": [
+      "images",
+      "description"
+     ]
+    },
+    "ImageFile": {
+     "properties": {
+      "url": {
+       "type": "string"
+      },
+      "file_size": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "file_name": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "content_type": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "width": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "height": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "type": "object",
+     "required": [
+      "url"
+     ]
+    }
+   }
+  }
+ }
+}

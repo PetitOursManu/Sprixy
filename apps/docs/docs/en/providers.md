@@ -36,6 +36,36 @@ available; otherwise the list prices below are used (marked “list price” in 
 Prices change: always rely on the in-app estimate (which shows whether it comes from the live pricing API) and on your
 fal dashboard.
 
+### Any fal.ai model, added by its id {#any-fal-ai-model}
+
+Beyond this list, **Models** (sidebar) adds any fal.ai endpoint: search fal’s catalog (free, `GET https://api.fal.ai/v1/models`)
+or paste an id such as `fal-ai/nano-banana/edit`. Sprixy then reads the model’s OpenAPI schema
+(`expand=openapi-3.0`) and works out:
+
+- **what it can do**: `txt2img` (prompt, no image input), `edit` (a list of reference images, or one image without a
+  `strength`), `img2img` (one image and a `strength`), `animate` (image in, video out) or `removeBg` (image in, image
+  out, no prompt);
+- **where each parameter goes**: `image_url` or `image_urls`, `image_size` (object or preset), `width`/`height` or
+  `aspect_ratio`, `num_images`, `num_frames`, `frames_per_second`, `resolution`, `seed`, `strength`, `negative_prompt`,
+  `output_format` (PNG requested when offered). Fields Sprixy does not fill keep the model’s defaults.
+
+When something is ambiguous — several inputs accept an image, or an image-only model may not be a background
+remover — the model waits in **needs confirmation** until you choose. A model Sprixy cannot use is refused with the
+reason and is not stored: text-to-video, audio or 3D outputs, a required input Sprixy cannot provide (a mask, a
+video…), training endpoints. LoRAs are not sent to added models (Sprixy cannot tell which LoRA family they belong to).
+
+Added models are stored per account, appear in every model picker (marked *added*) and in `sprixy_list_models`, and
+their id is `fal:custom/<endpoint>`.
+
+**Price.** Sprixy reads the unit price from `GET /v1/models/pricing` (with your key). Per image, per megapixel, per
+video and per second of video are computed directly; other units (GPU seconds…) are priced per run with fal’s
+estimate API (`POST /v1/models/pricing/estimate`, never billed). When no price can be computed, the price is shown as
+**unknown** and a job only starts with a maximum you accept to pay (`maxCostUsd`): that ceiling counts against your
+budgets and is recorded as the cost (fal does not report the real cost of a run).
+
+**Security.** Ids are checked against a strict format before any request, base URLs are fixed, and the status, result
+and cancel URLs fal returns are only followed on fal’s queue hosts. You never give Sprixy a URL to call.
+
 ### Balance in the top bar
 
 Sprixy shows the remaining fal.ai credit in its top bar (orange under $1). fal.ai only exposes billing to **ADMIN**-scope
@@ -52,6 +82,8 @@ references, sprite-sheet animations).
 Calls use the Images API (`POST /api/v1/images`) with a fallback to chat completions with `modalities: ["image","text"]`.
 The **exact cost** returned by OpenRouter (`usage.cost`) is recorded; pre-run estimates are approximations
 (≈ 1290 output tokens per image).
+A model without a published price asks for a maximum before it runs (see *Price* above), then records the exact cost
+OpenRouter reports.
 
 ## LoRA families
 

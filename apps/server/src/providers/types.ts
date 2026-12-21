@@ -1,3 +1,5 @@
+import type { ParamMapping, SchemaSet } from './schemaMapping.js';
+
 /**
  * Every AI provider Sprixy can call. The single source of truth: API enums, the registry (which must have one adapter
  * per id, checked by the compiler) and the web UI (which reads `GET /api/v1/providers`) all derive from this list.
@@ -15,7 +17,7 @@ export type Capability = 'txt2img' | 'img2img' | 'edit' | 'animate' | 'removeBg'
 export const LORA_FAMILIES = ['z-image', 'flux2-klein-4b', 'flux2-klein-9b', 'flux2-dev', 'qwen-image', 'qwen-image-edit-2511', 'flux1'] as const;
 export type LoraFamily = (typeof LORA_FAMILIES)[number];
 
-export type PriceUnit = 'megapixel' | 'image' | 'second' | 'step' | 'request' | 'token';
+export type PriceUnit = 'megapixel' | 'image' | 'second' | 'step' | 'request' | 'token' | 'video' | 'unknown';
 
 export interface ModelPricing {
   unit: PriceUnit;
@@ -56,6 +58,33 @@ export interface ModelDef {
   size?: string;
   /** Discovered dynamically from the provider's catalog. */
   dynamic?: boolean;
+  /** A model the user added by its provider id: how Sprixy's parameters map onto its input (see schemaMapping.ts). */
+  custom?: CustomModelSpec;
+}
+
+export interface CustomModelSpec {
+  /** Row id in `custom_models`. */
+  rowId: string;
+  mapping: ParamMapping;
+  /** Unit price as the provider reports it (unit kept verbatim, e.g. "megapixels", "images", "seconds"). */
+  price: { unit: string; usd: number; currency: string } | null;
+}
+
+/** A model in a provider's own catalog, before it is added to Sprixy. */
+export interface RemoteModel {
+  endpoint: string;
+  name: string;
+  category: string | null;
+  description: string;
+  thumbnailUrl: string | null;
+  status: string | null;
+}
+
+export interface RemoteModelDetail extends RemoteModel {
+  kind: string | null;
+  tags: string[];
+  schemas: SchemaSet | null;
+  price: { unit: string; usd: number; currency: string } | null;
 }
 
 export interface ImageInput {
@@ -146,6 +175,10 @@ export interface ProviderAdapter {
   resume?(model: ModelDef, handle: ProviderHandle, req: TaskRequest, ctx: RunContext): Promise<TaskResult>;
   /** Ask the provider to stop a submitted request (best effort). */
   cancel?(handle: ProviderHandle, key: string): Promise<void>;
+  /** Search the provider's own model catalog (to add a model by its id). */
+  searchModels?(query: { q?: string; category?: string; cursor?: string }, key?: string): Promise<{ items: RemoteModel[]; nextCursor: string | null }>;
+  /** Metadata, input/output schemas and price of one model. Throws a 404 HttpError for an unknown id. */
+  describeModel?(endpoint: string, key?: string): Promise<RemoteModelDetail>;
   /** Remaining prepaid balance, when the provider exposes it to this key. */
   getBalance?(key: string): Promise<BalanceCheck>;
 }

@@ -2,7 +2,7 @@
 title: Guide d'utilisation
 description: Projets, direction artistique, génération, bibliothèque, édition, animation, autotiles et exports.
 audience: [user]
-source_hash: 86750dfa582c
+source_hash: c0c9c3239492
 ---
 
 ## Projets et direction artistique
@@ -28,7 +28,11 @@ top-down view, cel shading, 1-pixel outline, limited palette (Endesga 32), plain
 **Generate** (Générer) prend un type (Character, Sprite, Object, Environment, Tileset, Texture, UI, Icon), un prompt,
 un nombre (1 à 4), la taille native, un modèle, des LoRA, des références de style, une graine (seed) et les options de
 post-traitement gratuites. L'estimation se met à jour pendant la saisie ; **Ctrl/⌘ + Entrée** lance la tâche. Les
-résultats apparaissent à droite au fur et à mesure.
+résultats apparaissent à droite au fur et à mesure. Quand le prix d'un modèle est inconnu, Sprixy demande le maximum
+que vous acceptez de payer avant de lancer la tâche ; ce montant compte dans vos budgets.
+
+**Models** (barre latérale) ajoute n'importe quel modèle du catalogue de fal.ai : cherchez-le ou collez son
+identifiant, et Sprixy lit son schéma pour savoir ce qu'il sait faire. Voir [Fournisseurs](providers.md#any-fal-ai-model).
 
 ![L'écran Generate](../assets/generate.jpg)
 

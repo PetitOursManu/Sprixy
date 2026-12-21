@@ -16,6 +16,7 @@ import { LorasPage } from './pages/LorasPage';
 import { DatasetsPage, DatasetPage } from './pages/DatasetsPage';
 import { UsagePage } from './pages/UsagePage';
 import { SettingsPage } from './pages/SettingsPage';
+import { ModelsPage } from './pages/ModelsPage';
 import { UsersPage } from './pages/UsersPage';
 
 /** Below this, the header balance turns orange. */
@@ -78,6 +79,7 @@ function Shell({ children }: { children: ReactNode }) {
             </div>
           )}
           <NavLink to="/jobs"><Icon name="history" /> Jobs {active.length > 0 && <span className="count">{active.length}</span>}</NavLink>
+          <NavLink to="/models"><Icon name="cube" /> Models</NavLink>
           <NavLink to="/loras"><Icon name="layers" /> LoRAs</NavLink>
           <NavLink to="/datasets"><Icon name="db" /> Datasets</NavLink>
           <div className="nav-label">Account</div>
@@ -125,6 +127,7 @@ export function App() {
           <Route path="/assets/:id" element={<AssetPage />} />
           <Route path="/assets/:id/edit" element={<EditorPage />} />
           <Route path="/jobs" element={<HistoryPage global />} />
+          <Route path="/models" element={<ModelsPage />} />
           <Route path="/loras" element={<LorasPage />} />
           <Route path="/datasets" element={<DatasetsPage />} />
           <Route path="/datasets/:id" element={<DatasetPage />} />

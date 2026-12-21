@@ -1,0 +1,279 @@
+{
+ "endpoint_id": "fal-ai/flux-2/klein/9b/edit",
+ "metadata": {
+  "display_name": "FLUX.2 [klein] 9B",
+  "category": "image-to-image",
+  "status": "active",
+  "tags": []
+ },
+ "openapi": {
+  "openapi": "3.1.0",
+  "paths": {
+   "/fal-ai/flux-2-klein/9b/edit": {
+    "post": {
+     "requestBody": {
+      "required": true,
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Flux2Klein9bEditInput"
+        }
+       }
+      }
+     }
+    }
+   },
+   "/fal-ai/flux-2-klein/9b/edit/requests/{request_id}": {
+    "get": {
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Flux2Klein9bEditOutput"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "components": {
+   "schemas": {
+    "QueueStatus": {
+     "type": "object",
+     "properties": {
+      "status": {
+       "type": "string",
+       "enum": [
+        "IN_QUEUE",
+        "IN_PROGRESS",
+        "COMPLETED"
+       ]
+      },
+      "request_id": {
+       "type": "string"
+      },
+      "response_url": {
+       "type": "string"
+      },
+      "status_url": {
+       "type": "string"
+      },
+      "cancel_url": {
+       "type": "string"
+      },
+      "logs": {
+       "type": "object",
+       "additionalProperties": true
+      },
+      "metrics": {
+       "type": "object",
+       "additionalProperties": true
+      },
+      "queue_position": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "status",
+      "request_id"
+     ]
+    },
+    "Flux2Klein9bEditInput": {
+     "type": "object",
+     "properties": {
+      "image_size": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/ImageSize"
+        },
+        {
+         "enum": [
+          "square_hd",
+          "square",
+          "portrait_4_3",
+          "portrait_16_9",
+          "landscape_4_3",
+          "landscape_16_9"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "num_images": {
+       "type": "integer",
+       "default": 1,
+       "maximum": 4,
+       "minimum": 1
+      },
+      "num_inference_steps": {
+       "type": "integer",
+       "default": 4,
+       "maximum": 8,
+       "minimum": 4
+      },
+      "prompt": {
+       "type": "string"
+      },
+      "seed": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "sync_mode": {
+       "type": "boolean",
+       "default": false
+      },
+      "image_urls": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "output_format": {
+       "enum": [
+        "jpeg",
+        "png",
+        "webp"
+       ],
+       "type": "string",
+       "default": "png"
+      },
+      "enable_safety_checker": {
+       "type": "boolean",
+       "default": true
+      }
+     },
+     "required": [
+      "prompt",
+      "image_urls"
+     ]
+    },
+    "Flux2Klein9bEditOutput": {
+     "type": "object",
+     "properties": {
+      "has_nsfw_concepts": {
+       "type": "array",
+       "items": {
+        "type": "boolean"
+       }
+      },
+      "timings": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "number"
+       }
+      },
+      "prompt": {
+       "type": "string"
+      },
+      "images": {
+       "type": "array",
+       "items": {
+        "$ref": "#/components/schemas/ImageFile"
+       }
+      },
+      "seed": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "images",
+      "timings",
+      "seed",
+      "has_nsfw_concepts",
+      "prompt"
+     ]
+    },
+    "ImageSize": {
+     "type": "object",
+     "properties": {
+      "height": {
+       "exclusiveMinimum": 0,
+       "type": "integer",
+       "default": 512,
+       "maximum": 14142
+      },
+      "width": {
+       "exclusiveMinimum": 0,
+       "type": "integer",
+       "default": 512,
+       "maximum": 14142
+      }
+     }
+    },
+    "ImageFile": {
+     "type": "object",
+     "properties": {
+      "height": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "width": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "content_type": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "file_size": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "url": {
+       "type": "string"
+      },
+      "file_name": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "url"
+     ]
+    }
+   }
+  }
+ }
+}

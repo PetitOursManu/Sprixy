@@ -2,7 +2,7 @@
 title: API REST
 description: Tous les endpoints, l'authentification, les spécifications de tâches, les webhooks et les outils de traitement gratuits — pour Mocky, Muse ou n'importe quel client.
 audience: [dev]
-source_hash: ba9ff051ec6d
+source_hash: 6274dd95a831
 ---
 
 La référence complète et toujours à jour est générée à partir des schémas du serveur : **`/api/docs`** (Swagger UI)
@@ -70,6 +70,24 @@ if (job.status === 'succeeded') {
 | `removeBg` | `assetId` | `modelId` |
 | `inpaint` | `assetId`, `prompt`, `rect` `{x,y,w,h}` | `image` (URI data PNG des pixels non enregistrés), `modelId`, `lockPalette`, `seed` — les pixels hors de `rect` ne sont jamais modifiés |
 | `train` | `name`, `datasetId` | `modelId` (entraîneur), `steps`, `learningRate`, `triggerWord`, `trainingType`, `projectId` |
+
+Toutes les tâches acceptent aussi **`maxCostUsd`**, le maximum que vous acceptez de payer pour la tâche. Une tâche
+estimée au-dessus est refusée (`402 BUDGET_EXCEEDED`). Quand le prix est inconnu — `POST /api/v1/generations/estimate`
+répond alors `needsCostCap: true` — la tâche est refusée avec `409 COST_UNKNOWN` si vous ne passez pas `maxCostUsd` :
+ce plafond compte dans vos budgets et devient le coût enregistré si le fournisseur n'en renvoie pas
+(`costSource: "ceiling"`).
+
+## Modèles ajoutés par identifiant {#models-added-by-id}
+
+| Endpoint | Rôle |
+| --- | --- |
+| `GET /api/v1/providers/:provider/models/search?q=&category=&cursor=` | Chercher dans le catalogue du fournisseur (fal.ai : tous les endpoints) ; `added` marque les vôtres |
+| `POST /api/v1/models/custom` | `{ provider, endpoint, choices? }` : lire le schéma du modèle, faire correspondre ses paramètres et l'enregistrer (`201`). `status` : `ready`, ou `needs_confirmation` avec des `choices` à trancher. `422 MODEL_INCOMPATIBLE` avec la raison quand Sprixy ne peut pas l'utiliser |
+| `GET /api/v1/models/custom?provider=` | Vos modèles ajoutés : capacités, correspondance (`usedFields`), `choices` en attente, `warnings`, `price` |
+| `PATCH /api/v1/models/custom/:id` | `{ name?, choices?: { image?, capability? }, refresh? }` : renommer, trancher les choix, ou relire le schéma et le prix |
+| `DELETE /api/v1/models/custom/:id` | Le retirer (les assets créés avec lui sont conservés) |
+
+Les modèles ajoutés s'utilisent comme les autres avec `modelId: "fal:custom/<endpoint>"` (encodé dans une URL).
 
 ## Webhooks
 

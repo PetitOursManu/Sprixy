@@ -21,6 +21,7 @@ import { mcpRoutes } from './mcp.js';
 import { tilesetRoutes } from './routes/tilesets.js';
 import { adminRoutes } from './routes/admin.js';
 import { catalogRoutes } from './routes/catalog.js';
+import { modelRoutes } from './routes/models.js';
 
 export async function buildApp(opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
   const app = Fastify({
@@ -82,6 +83,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await app.register(projectRoutes);
   await app.register(assetRoutes);
   await app.register(aiRoutes);
+  await app.register(modelRoutes);
   await app.register(accountRoutes);
   await app.register(exportRoutes);
   await app.register(tilesetRoutes);

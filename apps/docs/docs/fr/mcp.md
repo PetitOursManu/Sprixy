@@ -2,7 +2,7 @@
 title: Serveur MCP
 description: Laissez Claude Code ou n'importe quel client MCP créer, générer, retoucher, animer et exporter des assets.
 audience: [dev]
-source_hash: 27ec142f8fe3
+source_hash: fdf2d8ecbff8
 ---
 
 Sprixy fournit un serveur [Model Context Protocol](https://modelcontextprotocol.io) officiel pour que des agents d'IA
@@ -49,6 +49,8 @@ En mode stdio, `sprixy_export_asset` peut écrire des fichiers directement sur l
 | `sprixy_get_usage` | gratuit | Dépenses et budgets |
 | `sprixy_get_capabilities` | gratuit | Opérations de traitement, palettes, types, formats d'export |
 | `sprixy_list_loras` | gratuit | LoRA préréglées, importées et entraînées |
+| `sprixy_search_provider_models` | gratuit | Chercher dans le catalogue d'un fournisseur (fal.ai : tous les endpoints) |
+| `sprixy_add_model` / `sprixy_configure_model` / `sprixy_list_added_models` / `sprixy_remove_model` | gratuit | Ajouter n'importe quel modèle par son identifiant ; Sprixy fait correspondre ses paramètres, vous confirmez les points ambigus |
 | `sprixy_generate_asset` | payant | Générer des assets selon la direction artistique (renvoie des aperçus) |
 | `sprixy_create_variant` | payant | Variantes IA d'un asset (palette verrouillée) |
 | `sprixy_generate_directions` | payant | Vues du personnage en 4/8 directions + planche |
@@ -66,7 +68,9 @@ En mode stdio, `sprixy_export_asset` peut écrire des fichiers directement sur l
 Les outils payants s'exécutent avec les propres clés de fournisseur de l'utilisateur et respectent les budgets
 configurés dans Sprixy (une tâche qui les dépasserait échoue avec `BUDGET_EXCEEDED`). Les outils de génération
 attendent la fin de la tâche par défaut (`wait: false` pour rendre la main immédiatement) et renvoient des aperçus PNG
-agrandis sous forme de contenu image.
+agrandis sous forme de contenu image. Ils acceptent tous `maxCostUsd`, le maximum que vous acceptez de payer : il est
+obligatoire quand `sprixy_estimate_cost` répond `needsCostCap: true` (prix inconnu) et refuse une tâche estimée
+au-dessus.
 
 ## Exemples de prompts pour Claude Code
 

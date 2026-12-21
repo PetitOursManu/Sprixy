@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { fmtUsd, get, post, type Estimate, type Generation } from '../api';
 import { compositeFrame, loadImageRGBA, rgbaToPngDataUrl } from './doc';
 import type { EditorStore } from './store';
+import { useStartJob } from '../components/CostGuard';
 
 /**
  * AI edit of the current selection: the server repaints the region with an edit model, re-pixelizes and
@@ -17,6 +18,7 @@ export function AiEditPanel({ store, assetId, onClose, onMessage }: {
   const [prompt, setPrompt] = useState('');
   const [est, setEst] = useState<Estimate | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const startJob = useStartJob();
   const rect = store.selection;
 
   const spec = () => {
@@ -39,7 +41,9 @@ export function AiEditPanel({ store, assetId, onClose, onMessage }: {
     const r = { ...rect };
     setBusy('Starting…');
     try {
-      let g = await post<Generation>('/api/v1/generations', spec());
+      const started = await startJob(spec());
+      if (!started) { setBusy(null); return; }
+      let g = started;
       while (g.status === 'queued' || g.status === 'running') {
         setBusy(g.progress ?? 'Generating…');
         await new Promise((res) => setTimeout(res, 1500));
