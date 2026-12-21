@@ -2,7 +2,7 @@
 title: Guide d'utilisation
 description: Projets, direction artistique, génération, bibliothèque, édition, animation, autotiles et exports.
 audience: [user]
-source_hash: 9d7d26e5b3cd
+source_hash: e08ac7a0409a
 ---
 
 ## Projets et direction artistique
@@ -30,6 +30,17 @@ un nombre (1 à 4), la taille native, un modèle, des LoRA, des références de 
 post-traitement gratuites. L'estimation se met à jour pendant la saisie ; **Ctrl/⌘ + Entrée** lance la tâche. Les
 résultats apparaissent à droite au fur et à mesure. Quand le prix d'un modèle est inconnu, Sprixy demande le maximum
 que vous acceptez de payer avant de lancer la tâche ; ce montant compte dans vos budgets.
+
+Les **personnages** ont des réglages guidés : une hauteur en pixels (32, 48, 64 ou personnalisée : le personnage est
+dessiné exactement à cette hauteur et le canevas s'agrandit pour le contenir), l'angle de caméra en vue de dessus et
+en vue 3/4 (au-dessus 90°, haut 60°, 3/4 45°, bas 30°), les proportions (chibi, stylisées, réalistes) et la
+perspective. Leurs valeurs par défaut se trouvent dans la direction artistique du projet, pour que tous les
+personnages d'un jeu s'accordent.
+
+Les **préréglages** enregistrent les réglages en cours (type, modèle, nombre, taille, LoRA, références,
+post-traitement, réglages de personnage) sous un nom dans le projet : chargez-en un en haut du formulaire, mettez-le à
+jour ou supprimez-le. Les mêmes préréglages se lancent depuis l'API (`POST /api/v1/presets/:id/run`) et le MCP
+(`sprixy_run_preset`, ou `presetId` sur `sprixy_generate_asset`).
 
 **Models** (barre latérale) ajoute n'importe quel modèle du catalogue de fal.ai ou de Replicate : cherchez-le ou
 collez son identifiant, et Sprixy lit son schéma pour savoir ce qu'il sait faire. Voir

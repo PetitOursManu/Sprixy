@@ -200,10 +200,37 @@ export function createSprixyMcpServer(client: SprixyClient, opts: SprixyMcpOptio
       seed: z.number().int().optional(),
       tags: z.array(z.string()).optional(),
       postprocess,
+      character: z.object({
+        height: z.number().int().min(8).max(256).nullable().optional().describe('Character height in pixels (e.g. 32, 48, 64); the canvas grows to fit'),
+        cameraAngle: z.enum(['overhead', 'high', 'three-quarter', 'low']).optional().describe('Camera angle in top-down and 3/4 views'),
+        proportions: z.enum(['chibi', 'stylized', 'realistic']).optional(),
+        perspective: z.enum(['side', 'top-down', 'three-quarter', 'isometric', 'front']).optional(),
+      }).optional().describe('Guided character settings (kind "character"); default: the project art direction'),
+      presetId: z.string().optional().describe('Start from a saved preset (sprixy_list_presets): the fields you pass win over it'),
       maxCostUsd,
       wait: z.boolean().optional().describe('Wait for completion (default true)'),
     },
-  }, guard(async ({ wait, ...spec }) => finish(await client.startJob({ task: 'generate', ...spec }), wait !== false)));
+  }, guard(async ({ wait, presetId, ...spec }) => finish(presetId ? await client.runPreset(presetId, spec) : await client.startJob({ task: 'generate', ...spec }), wait !== false)));
+
+  server.registerTool('sprixy_list_presets', {
+    title: 'List generation presets',
+    description: 'Named job settings saved in a project (kind, model, size, LoRAs, post-processing, character settings…), to reuse with sprixy_run_preset or presetId.',
+    inputSchema: { projectId: z.string() },
+  }, guard(async ({ projectId }) => ({ content: [json(await client.listPresets(projectId))] })));
+
+  server.registerTool('sprixy_save_preset', {
+    title: 'Save a generation preset',
+    description: 'Save job settings as a named preset of a project. task: generate | variant | directions | animate; spec uses the same fields as that job (per-run ids such as assetId are not stored). Pass id to replace one.',
+    inputSchema: { projectId: z.string(), id: z.string().optional(), name: z.string(), description: z.string().optional(), task: z.enum(['generate', 'variant', 'directions', 'animate']), spec: z.record(z.string(), z.unknown()) },
+  }, guard(async ({ projectId, id, ...body }) => ({ content: [json(await client.savePreset(projectId, body, id))] })));
+
+  server.registerTool('sprixy_run_preset', {
+    title: 'Run a preset',
+    description: 'Start a job from a saved preset; overrides holds the per-run fields (prompt, assetId, count, maxCostUsd…). Paid: estimate first with sprixy_estimate_cost or estimateOnly: true.',
+    inputSchema: { presetId: z.string(), overrides: z.record(z.string(), z.unknown()).optional(), estimateOnly: z.boolean().optional(), wait: z.boolean().optional() },
+  }, guard(async ({ presetId, overrides, estimateOnly, wait }) => (estimateOnly
+    ? { content: [json(await client.estimatePreset(presetId, overrides ?? {}))] }
+    : finish(await client.runPreset(presetId, overrides ?? {}), wait !== false))));
 
   server.registerTool('sprixy_create_variant', {
     title: 'Create variant',

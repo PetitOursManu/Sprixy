@@ -29,6 +29,15 @@ updates as you type; **Ctrl/⌘ + Enter** starts the job. Results appear on the 
 of a model is unknown, Sprixy asks for the most you accept to pay before it starts; that amount counts against your
 budgets.
 
+**Characters** get guided settings: a height in pixels (32, 48, 64 or custom: the character is drawn exactly that
+tall and the canvas grows to hold it), the camera angle in top-down and 3/4 views (overhead 90°, high 60°, 3/4 45°,
+low 30°), the proportions (chibi, stylized, realistic) and the perspective. Their defaults live in the project's art
+direction, so every character of a game matches.
+
+**Presets** save the current settings (kind, model, count, size, LoRAs, references, post-processing, character
+settings) under a name in the project: load one from the top of the form, update it or delete it. The same presets run
+from the API (`POST /api/v1/presets/:id/run`) and MCP (`sprixy_run_preset`, or `presetId` on `sprixy_generate_asset`).
+
 **Models** (sidebar) adds any model of fal.ai’s or Replicate’s catalog: search it or paste its id, and Sprixy reads its
 schema to know what it can do. See [Providers](providers.md#any-fal-ai-model). Workflows of a self-hosted ComfyUI,
 imported by an administrator, appear as models too.

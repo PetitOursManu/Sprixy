@@ -175,6 +175,14 @@ export class SprixyClient {
   processAsset(id: string, steps: unknown[], mode: 'preview' | 'replace' | 'new' = 'new') { return this.request('POST', `/api/v1/assets/${id}/process`, { steps, mode }); }
   importImage(body: { projectId: string; image: string; name?: string; kind?: string; pipeline?: unknown[]; tags?: string[] }) { return this.request<Asset>('POST', '/api/v1/assets/import', body); }
   usage(days = 30) { return this.request('GET', `/api/v1/usage?days=${days}`); }
+  /** Generation presets saved in a project (named job settings). */
+  listPresets(projectId: string) { return this.request<{ items: { id: string; name: string; description: string; task: string; spec: Record<string, unknown> }[] }>('GET', `/api/v1/projects/${encodeURIComponent(projectId)}/presets`); }
+  savePreset(projectId: string, body: { name: string; description?: string; task: 'generate' | 'variant' | 'directions' | 'animate'; spec: Record<string, unknown> }, id?: string) {
+    return this.request(id ? 'PUT' : 'POST', id ? `/api/v1/presets/${encodeURIComponent(id)}` : `/api/v1/projects/${encodeURIComponent(projectId)}/presets`, body);
+  }
+  deletePreset(id: string) { return this.request('DELETE', `/api/v1/presets/${encodeURIComponent(id)}`); }
+  estimatePreset(id: string, overrides: Record<string, unknown> = {}) { return this.request<{ estimate: { usd: number | null; source: string; breakdown: string }; needsCostCap: boolean; finalPrompt: string; warnings: string[] }>('POST', `/api/v1/presets/${encodeURIComponent(id)}/estimate`, overrides); }
+  runPreset(id: string, overrides: Record<string, unknown> = {}) { return this.request<Generation>('POST', `/api/v1/presets/${encodeURIComponent(id)}/run`, overrides); }
   listAnimationPresets(projectId?: string) { return this.request<{ items: { id: string; name: string; action: string; frames: number; fps: number; loop: boolean; builtin: boolean }[] }>('GET', `/api/v1/animation-presets${qs({ projectId })}`); }
   saveAnimationPreset(body: { name: string; action: string; frames: number; fps: number; loop?: boolean; projectId?: string | null }, id?: string) {
     return this.request(id ? 'PUT' : 'POST', id ? `/api/v1/animation-presets/${encodeURIComponent(id)}` : '/api/v1/animation-presets', body);

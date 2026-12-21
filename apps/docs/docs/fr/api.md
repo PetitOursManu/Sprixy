@@ -2,7 +2,7 @@
 title: API REST
 description: Tous les endpoints, l'authentification, les spécifications de tâches, les webhooks et les outils de traitement gratuits — pour Mocky, Muse ou n'importe quel client.
 audience: [dev]
-source_hash: 2f08e17ad5ae
+source_hash: 5e84243aee3a
 ---
 
 La référence complète et toujours à jour est générée à partir des schémas du serveur : **`/api/docs`** (Swagger UI)
@@ -71,6 +71,8 @@ if (job.status === 'succeeded') {
 | `inpaint` | `assetId`, `prompt`, `rect` `{x,y,w,h}` | `image` (URI data PNG des pixels non enregistrés), `modelId`, `lockPalette`, `seed` — les pixels hors de `rect` ne sont jamais modifiés |
 | `train` | `name`, `datasetId` | `modelId` (entraîneur), `steps`, `learningRate`, `triggerWord`, `trainingType`, `projectId` |
 
+`generate` accepte aussi **`character`** pour `kind: "character"` : `{ height?: 8–256 px ou null, cameraAngle?: overhead|high|three-quarter|low, proportions?: chibi|stylized|realistic, perspective? }`, par-dessus les valeurs par défaut `artDirection.character` du projet. Le personnage est dessiné exactement à `height` pixels de haut ; sans `width`/`height` explicites, le canevas s'agrandit au multiple de 8 supérieur à `height + 2`.
+
 Toutes les tâches acceptent aussi **`maxCostUsd`**, le maximum que vous acceptez de payer pour la tâche. Une tâche
 estimée au-dessus est refusée (`402 BUDGET_EXCEEDED`). Quand le prix est inconnu — `POST /api/v1/generations/estimate`
 répond alors `needsCostCap: true` — la tâche est refusée avec `409 COST_UNKNOWN` si vous ne passez pas `maxCostUsd` :
@@ -98,6 +100,15 @@ ou `replicate:custom/<owner>/<name>` pour Replicate.
 | `GET` / `PUT /api/v1/admin/comfyui` | Admin : URL du serveur (`baseUrl`, `null` pour le déconnecter) et `authHeader` facultatif ; vérifiée avec `GET /system_stats` avant l'enregistrement |
 | `POST /api/v1/admin/comfyui/workflows` | Admin : importer `{ name, description, capability: txt2img\|edit\|img2img\|removeBg, workflow (format API), io: { prompt?, negativePrompt?, image?, seed?, width?, height?, strength?, batch?: {node, field}, output: "<id de nœud>" } }` ; `422 INVALID_WORKFLOW` liste les problèmes |
 | `GET` / `PUT` / `DELETE /api/v1/admin/comfyui/workflows/:id` | Admin : lire (avec le JSON), remplacer, supprimer |
+
+## Préréglages de génération {#generation-presets}
+
+| Endpoint | Rôle |
+| --- | --- |
+| `GET /api/v1/projects/:id/presets` | Préréglages d'un projet |
+| `POST /api/v1/projects/:id/presets` | `{ name, description?, task: generate\|variant\|directions\|animate, spec }` : les réglages sont validés avec le schéma de la tâche ; les champs propres à une exécution (`assetId`, `seed`, `maxCostUsd`…) ne sont pas enregistrés |
+| `GET` / `PUT` / `DELETE /api/v1/presets/:id` | Lire, remplacer, supprimer |
+| `POST /api/v1/presets/:id/estimate` · `POST /api/v1/presets/:id/run` | Estimer ou lancer la tâche ; le corps contient les champs de l'exécution (`prompt`, `assetId`, `count`, `maxCostUsd`…), qui l'emportent sur le préréglage |
 
 ## Séries d'animations {#animation-series}
 

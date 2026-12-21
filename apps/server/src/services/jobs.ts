@@ -16,7 +16,7 @@ import { getSecret, invalidateBalances } from './keys.js';
 import { assertWithinBudget } from './budget.js';
 import { usdPerCredit } from './providerSettings.js';
 import {
-  GENERATABLE_KINDS, KIND_SPECS, KEY_BG, buildPrompt, generationSize, normalizeArtDirection, paletteSteps, paletteOf,
+  GENERATABLE_KINDS, KIND_SPECS, KEY_BG, buildPrompt, characterCanvas, characterSettingsSchema, generationSize, normalizeArtDirection, paletteSteps, paletteOf,
   type ArtDirection, type GeneratableKind, type PostProcessOptions, type AssetKind,
 } from './artDirection.js';
 import { assertProject, createAsset, getAssetRow, loadAssetImage, loadSourceImage, imagePalette, type AssetDto } from './assets.js';
@@ -62,6 +62,8 @@ export const jobSpecSchema = z.discriminatedUnion('task', [
     seed: z.number().int().min(0).optional(),
     postprocess: postProcessSchema.optional(),
     tags: z.array(z.string()).max(20).optional(),
+    /** Guided character settings for this job (override the project's art direction). */
+    character: characterSettingsSchema.partial().extend({ perspective: z.enum(['side', 'top-down', 'three-quarter', 'isometric', 'front']).optional() }).optional(),
   }),
   z.object({
     task: z.literal('variant'),
@@ -207,6 +209,8 @@ export interface ToSpriteOptions {
   ad: ArtDirection;
   sourcePalette?: string[];
   seamless?: boolean;
+  /** Exact height of the subject in pixels (guided characters); otherwise it fills the target. */
+  contentHeight?: number;
 }
 
 /** Deterministic conversion of a raw AI image into a clean, true-grid pixel-art asset. */
@@ -223,7 +227,9 @@ export function toSprite(raw: RGBAImage, o: ToSpriteOptions): RGBAImage {
       const b = contentBounds(img, 127);
       if (!b) throw new Error('The generated image is empty after background removal — try another prompt or disable background removal');
       const margin = Math.min(o.target.width, o.target.height) >= 16 ? 2 : 0;
-      const s = Math.max(b.w / Math.max(1, o.target.width - margin), b.h / Math.max(1, o.target.height - margin));
+      const fit = Math.max(b.w / Math.max(1, o.target.width - margin), b.h / Math.max(1, o.target.height - margin));
+      // A guided character keeps its exact height, unless it would then be too wide for the canvas.
+      const s = o.contentHeight ? Math.max(b.h / o.contentHeight, b.w / Math.max(1, o.target.width - margin)) : fit;
       const w = Math.max(1, Math.min(o.target.width, Math.round(b.w / s)));
       const h = Math.max(1, Math.min(o.target.height, Math.round(b.h / s)));
       img = pixelize(crop(img, b), { width: w, height: h });
@@ -538,7 +544,9 @@ export async function planJob(userId: string, spec: JobSpec): Promise<Plan> {
   const warnings: string[] = [];
 
   if (spec.task === 'generate') {
-    const ad = projectArtDirection(userId, spec.projectId);
+    const projectAd = projectArtDirection(userId, spec.projectId);
+    const { perspective: perspectiveOverride, ...characterOverride } = spec.character ?? {};
+    const ad: ArtDirection = { ...projectAd, perspective: perspectiveOverride ?? projectAd.perspective, character: { ...projectAd.character, ...characterOverride } };
     const kind = spec.kind as GeneratableKind;
     const kspec = KIND_SPECS[kind];
     const refIds = spec.referenceAssetIds ?? ad.referenceAssetIds;
@@ -547,7 +555,11 @@ export async function planJob(userId: string, spec: JobSpec): Promise<Plan> {
     if (refIds.length && !useRefs) warnings.push(`${model.name} cannot use reference images — references ignored`);
     if (!model.capabilities.includes('txt2img') && !useRefs) model = await getModel(DEFAULT_MODELS.txt2img);
     const loras = resolveLoras(userId, model, spec.loras ?? ad.loras, warnings);
-    const target = { width: spec.width ?? kspec.defaultSize(ad).width, height: spec.height ?? kspec.defaultSize(ad).height };
+    // Guided characters: a target height in pixels; the canvas grows to hold it unless a size is given.
+    const charHeight = kind === 'character' ? ad.character.height : null;
+    const baseSize = charHeight ? characterCanvas(kspec.defaultSize(ad), charHeight) : kspec.defaultSize(ad);
+    const target = { width: spec.width ?? baseSize.width, height: spec.height ?? baseSize.height };
+    if (charHeight && charHeight > target.height - 1) throw badRequest(`A ${charHeight} px tall character needs a canvas at least ${charHeight + 1} px high`);
     const gsize = model.nativeSize ? nativeSize(target, model.nativeSize) : generationSize(target);
     if (model.nativeSize && (gsize.width < target.width || gsize.height < target.height)) warnings.push(`${model.name} draws at most ${model.nativeSize.max} px: the result is scaled up to ${target.width}×${target.height}`);
     const post: PostProcessOptions = { ...DEFAULT_POST, ...spec.postprocess, removeBackground: kspec.transparent ? spec.postprocess?.removeBackground ?? 'flood' : 'none' };
@@ -585,7 +597,7 @@ export async function planJob(userId: string, spec: JobSpec): Promise<Plan> {
             p = { ...post, removeBackground: 'none' };
           }
           ctx.progress(`Pixel-perfect post-processing ${i + 1}/${imgs.length}…`);
-          const sprite = toSprite(raw, { target, transparent: kspec.transparent, anchor: kspec.anchor, post: p, ad, seamless: !!kspec.seamless });
+          const sprite = toSprite(raw, { target, transparent: kspec.transparent, anchor: kspec.anchor, post: p, ad, seamless: !!kspec.seamless, contentHeight: charHeight ?? undefined });
           const name = (spec.name ?? spec.prompt).slice(0, 80) + (imgs.length > 1 ? ` #${i + 1}` : '');
           assets.push(await createAsset({
             userId, projectId: spec.projectId, kind: kind as AssetKind, name, image: sprite, source: imgs[i].raw, generationId: ctx.genId,

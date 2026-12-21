@@ -9,6 +9,46 @@ export type GeneratableKind = (typeof GENERATABLE_KINDS)[number];
 
 const size = z.object({ width: z.number().int().min(4).max(1024), height: z.number().int().min(4).max(1024) });
 
+export const CAMERA_ANGLES = ['overhead', 'high', 'three-quarter', 'low'] as const;
+export const PROPORTIONS = ['chibi', 'stylized', 'realistic'] as const;
+
+export const characterSettingsSchema = z.object({
+  /** Height of the character in pixels (e.g. 32, 48, 64). null: fill the sprite size. */
+  height: z.number().int().min(8).max(256).nullable().default(null),
+  /** Camera angle for top-down and 3/4 views. */
+  cameraAngle: z.enum(CAMERA_ANGLES).default('three-quarter'),
+  proportions: z.enum(PROPORTIONS).default('stylized'),
+});
+export type CharacterSettings = z.infer<typeof characterSettingsSchema>;
+
+const CAMERA: Record<CharacterSettings['cameraAngle'], string> = {
+  overhead: 'camera directly overhead (90 degrees, seen from straight above)',
+  high: 'high camera angle (about 60 degrees from the ground)',
+  'three-quarter': 'camera at about 45 degrees, showing the top and the front',
+  low: 'low camera angle (about 30 degrees), mostly frontal with a little of the top visible',
+};
+const PROPORTION: Record<CharacterSettings['proportions'], string> = {
+  chibi: 'chibi proportions, big head, short body, about 2 heads tall',
+  stylized: 'stylized game proportions, about 4 heads tall',
+  realistic: 'realistic proportions, about 7 heads tall',
+};
+
+/** Prompt fragments for a guided character (height, camera angle in top-down views, proportions). */
+export function characterPrompt(ad: { perspective: string; character: CharacterSettings }): string {
+  const c = ad.character;
+  return [
+    c.height ? `the character is exactly ${c.height} pixels tall` : '',
+    ad.perspective === 'top-down' || ad.perspective === 'three-quarter' ? CAMERA[c.cameraAngle] : '',
+    PROPORTION[c.proportions],
+  ].filter(Boolean).join(', ');
+}
+
+/** Canvas for a character of a given height: the sprite size, grown to the next multiple of 8 above height + 2. */
+export function characterCanvas(spriteSize: { width: number; height: number }, height: number): { width: number; height: number } {
+  const side = Math.ceil((height + 2) / 8) * 8;
+  return { width: Math.max(spriteSize.width, side), height: Math.max(spriteSize.height, side) };
+}
+
 export const artDirectionSchema = z.object({
   palette: z
     .object({
@@ -42,6 +82,8 @@ export const artDirectionSchema = z.object({
   dither: z.enum(['none', 'floyd-steinberg', 'atkinson', 'bayer2', 'bayer4', 'bayer8']).default('none'),
   styleNotes: z.string().max(1000).default(''),
   negativePrompt: z.string().max(1000).default(''),
+  /** Guided characters: height in pixels, camera angle (top-down views) and body proportions. */
+  character: characterSettingsSchema.default({ height: null, cameraAngle: 'three-quarter', proportions: 'stylized' }),
 });
 
 export type ArtDirection = z.infer<typeof artDirectionSchema>;
@@ -118,7 +160,7 @@ export const KIND_SPECS: Record<GeneratableKind, KindSpec> = {
     label: 'Character',
     anchor: 'bottom-center',
     defaultSize: (ad) => ad.spriteSize,
-    template: (s, ad, sz) => `pixel art game character sprite of ${s}, ${sz.width}x${sz.height} pixel character, ${PERSPECTIVE[ad.perspective]}, full body, standing idle pose, centered, single character`,
+    template: (s, ad, sz) => `pixel art game character sprite of ${s}, ${sz.width}x${sz.height} pixel character, ${PERSPECTIVE[ad.perspective]}, ${characterPrompt(ad)}, full body, standing idle pose, centered, single character`,
   },
   object: {
     transparent: true,

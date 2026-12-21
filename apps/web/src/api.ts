@@ -107,6 +107,8 @@ export interface ArtDirection {
   dither: Dither;
   styleNotes: string;
   negativePrompt: string;
+  /** Guided characters: height in px (null = fill the sprite size), camera angle in top-down views, proportions. */
+  character: { height: number | null; cameraAngle: 'overhead' | 'high' | 'three-quarter' | 'low'; proportions: 'chibi' | 'stylized' | 'realistic' };
 }
 export type Dither = 'none' | 'floyd-steinberg' | 'atkinson' | 'bayer2' | 'bayer4' | 'bayer8';
 
@@ -239,6 +241,9 @@ export interface Estimate {
   finalPrompt: string;
   warnings: string[];
 }
+
+/** Named job settings saved in a project. */
+export interface GenerationPreset { id: string; projectId: string; name: string; description: string; task: 'generate' | 'variant' | 'directions' | 'animate'; spec: Record<string, unknown>; createdAt: number; updatedAt: number }
 
 export interface Lora {
   id: string;
