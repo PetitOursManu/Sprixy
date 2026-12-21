@@ -1,0 +1,232 @@
+{
+ "endpoint_id": "fal-ai/birefnet/v2",
+ "metadata": {
+  "display_name": "Birefnet Background Removal V2",
+  "category": "image-to-image",
+  "status": "active",
+  "tags": [
+   "background removal",
+   "segmentation",
+   "high-res",
+   "utility"
+  ]
+ },
+ "openapi": {
+  "openapi": "3.1.0",
+  "paths": {
+   "/fal-ai/birefnet/v2": {
+    "post": {
+     "requestBody": {
+      "required": true,
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BirefnetV2Input"
+        }
+       }
+      }
+     }
+    }
+   },
+   "/fal-ai/birefnet/v2/requests/{request_id}": {
+    "get": {
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/BirefnetV2Output"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "components": {
+   "schemas": {
+    "QueueStatus": {
+     "type": "object",
+     "properties": {
+      "status": {
+       "type": "string",
+       "enum": [
+        "IN_QUEUE",
+        "IN_PROGRESS",
+        "COMPLETED"
+       ]
+      },
+      "request_id": {
+       "type": "string"
+      },
+      "response_url": {
+       "type": "string"
+      },
+      "status_url": {
+       "type": "string"
+      },
+      "cancel_url": {
+       "type": "string"
+      },
+      "logs": {
+       "type": "object",
+       "additionalProperties": true
+      },
+      "metrics": {
+       "type": "object",
+       "additionalProperties": true
+      },
+      "queue_position": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "status",
+      "request_id"
+     ]
+    },
+    "BirefnetV2Input": {
+     "type": "object",
+     "properties": {
+      "refine_foreground": {
+       "type": "boolean",
+       "default": true
+      },
+      "operating_resolution": {
+       "enum": [
+        "1024x1024",
+        "2048x2048",
+        "2304x2304"
+       ],
+       "type": "string",
+       "default": "1024x1024"
+      },
+      "image_url": {
+       "type": "string",
+       "_fal_ui_field": "image"
+      },
+      "sync_mode": {
+       "type": "boolean",
+       "default": false
+      },
+      "model": {
+       "enum": [
+        "General Use (Light)",
+        "General Use (Light 2K)",
+        "General Use (Heavy)",
+        "Matting",
+        "Portrait",
+        "General Use (Dynamic)"
+       ],
+       "type": "string",
+       "default": "General Use (Light)"
+      },
+      "output_mask": {
+       "type": "boolean",
+       "default": false
+      },
+      "mask_only": {
+       "type": "boolean",
+       "default": false
+      },
+      "output_format": {
+       "enum": [
+        "webp",
+        "png",
+        "gif"
+       ],
+       "type": "string",
+       "default": "png"
+      }
+     },
+     "required": [
+      "image_url"
+     ]
+    },
+    "BirefnetV2Output": {
+     "type": "object",
+     "properties": {
+      "image": {
+       "$ref": "#/components/schemas/Image"
+      },
+      "mask_image": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/Image"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "image"
+     ]
+    },
+    "Image": {
+     "required": [
+      "url"
+     ],
+     "type": "object",
+     "properties": {
+      "height": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "file_size": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "content_type": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "width": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "url": {
+       "type": "string"
+      },
+      "file_name": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     }
+    }
+   }
+  }
+ }
+}

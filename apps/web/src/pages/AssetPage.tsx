@@ -8,6 +8,7 @@ import { AnimationPlayer } from '../components/AnimationPlayer';
 import { PipelineEditor, type Step } from '../components/PipelineEditor';
 import { ModelPicker } from '../components/ModelPicker';
 import { ExportPicker } from './LibraryPage';
+import { useStartJob } from '../components/CostGuard';
 
 type Tab = 'info' | 'ai' | 'process' | 'slice' | 'export';
 
@@ -192,12 +193,14 @@ function InfoPanel({ a, onSave }: { a: AssetDetail; onSave: (b: Record<string, u
 /** Generic AI job form: live estimate + run. */
 function useJob(spec: Record<string, unknown> | null) {
   const qc = useQueryClient();
+  const startJob = useStartJob();
   const toast = useToast();
   const d = useDebounced(spec, 400);
   const est = useQuery({ queryKey: ['estimate', d], queryFn: () => post<Estimate>('/api/v1/generations/estimate', d), enabled: !!d, retry: false });
   const run = useMutation({
-    mutationFn: () => post<Generation>('/api/v1/generations', spec),
-    onSuccess: () => { toast('info', 'Job started — results appear in Variants when done'); void qc.invalidateQueries({ queryKey: ['generations'] }); },
+    mutationFn: () => startJob(spec!),
+    onSuccess: (g) => {
+      if (!g) return; toast('info', 'Job started — results appear in Variants when done'); void qc.invalidateQueries({ queryKey: ['generations'] }); },
     onError: (e) => toast('error', (e as Error).message),
   });
   return { est, run };
@@ -208,7 +211,7 @@ function CostLine({ est }: { est: ReturnType<typeof useJob>['est'] }) {
   if (!est.data) return <span className="small muted">Estimating…</span>;
   return (
     <div className="col" style={{ gap: 4 }}>
-      <div className="row between"><span className="small muted">{est.data.model.name} · {est.data.calls} call(s)</span><span className="cost">{est.data.estimate.usd === null ? 'after run' : `≈ ${fmtUsd(est.data.estimate.usd)}`}</span></div>
+      <div className="row between"><span className="small muted">{est.data.model.name} · {est.data.calls} call(s)</span><span className="cost">{est.data.needsCostCap ? 'unknown · you set a maximum' : est.data.estimate.usd === null ? 'after run' : `≈ ${fmtUsd(est.data.estimate.usd)}`}</span></div>
       {est.data.warnings.map((w) => <div key={w} className="small" style={{ color: 'var(--accent)' }}>{w}</div>)}
     </div>
   );

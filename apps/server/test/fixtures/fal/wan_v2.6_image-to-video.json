@@ -1,0 +1,281 @@
+{
+ "endpoint_id": "wan/v2.6/image-to-video",
+ "metadata": {
+  "display_name": "Wan v2.6 Image to Video",
+  "category": "image-to-video",
+  "status": "active",
+  "tags": [
+   "image-to-video"
+  ]
+ },
+ "openapi": {
+  "openapi": "3.1.0",
+  "paths": {
+   "/fal-ai/wan-26-i2v": {
+    "post": {
+     "requestBody": {
+      "required": true,
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Wan26I2vInput"
+        }
+       }
+      }
+     }
+    }
+   },
+   "/fal-ai/wan-26-i2v/requests/{request_id}": {
+    "get": {
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Wan26I2vOutput"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "components": {
+   "schemas": {
+    "QueueStatus": {
+     "type": "object",
+     "properties": {
+      "status": {
+       "type": "string",
+       "enum": [
+        "IN_QUEUE",
+        "IN_PROGRESS",
+        "COMPLETED"
+       ]
+      },
+      "request_id": {
+       "type": "string"
+      },
+      "response_url": {
+       "type": "string"
+      },
+      "status_url": {
+       "type": "string"
+      },
+      "cancel_url": {
+       "type": "string"
+      },
+      "logs": {
+       "type": "object",
+       "additionalProperties": true
+      },
+      "metrics": {
+       "type": "object",
+       "additionalProperties": true
+      },
+      "queue_position": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "status",
+      "request_id"
+     ]
+    },
+    "Wan26I2vInput": {
+     "required": [
+      "prompt",
+      "image_url"
+     ],
+     "type": "object",
+     "properties": {
+      "resolution": {
+       "enum": [
+        "720p",
+        "1080p"
+       ],
+       "type": "string",
+       "default": "1080p"
+      },
+      "audio_url": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "duration": {
+       "enum": [
+        "5",
+        "10",
+        "15"
+       ],
+       "type": "string",
+       "default": "5"
+      },
+      "prompt": {
+       "type": "string",
+       "minLength": 1
+      },
+      "image_url": {
+       "type": "string"
+      },
+      "negative_prompt": {
+       "default": "",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "seed": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "enable_prompt_expansion": {
+       "type": "boolean",
+       "default": true
+      },
+      "multi_shots": {
+       "type": "boolean",
+       "default": false
+      },
+      "enable_safety_checker": {
+       "type": "boolean",
+       "default": true
+      }
+     }
+    },
+    "Wan26I2vOutput": {
+     "required": [
+      "video",
+      "seed"
+     ],
+     "type": "object",
+     "properties": {
+      "video": {
+       "$ref": "#/components/schemas/VideoFile"
+      },
+      "actual_prompt": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "seed": {
+       "type": "integer"
+      }
+     }
+    },
+    "VideoFile": {
+     "required": [
+      "url"
+     ],
+     "type": "object",
+     "properties": {
+      "height": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "width": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "duration": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "content_type": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "url": {
+       "type": "string"
+      },
+      "file_name": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "num_frames": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "file_size": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "fps": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     }
+    }
+   }
+  }
+ }
+}

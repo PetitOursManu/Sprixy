@@ -46,6 +46,8 @@ directly to disk (`outputDir`); set `SPRIXY_MCP_ALLOW_WRITE=false` to disable th
 | `sprixy_get_usage` | free | Spending and budgets |
 | `sprixy_get_capabilities` | free | Processing ops, palettes, kinds, export formats |
 | `sprixy_list_loras` | free | Presets, imported and trained LoRAs |
+| `sprixy_search_provider_models` | free | Search a provider's catalog (fal.ai: every endpoint) |
+| `sprixy_add_model` / `sprixy_configure_model` / `sprixy_list_added_models` / `sprixy_remove_model` | free | Add any model by its id; Sprixy maps its parameters, you confirm ambiguous points |
 | `sprixy_generate_asset` | paid | Generate assets following the art direction (returns previews) |
 | `sprixy_create_variant` | paid | AI variants of an asset (palette locked) |
 | `sprixy_generate_directions` | paid | 4/8-direction character views + sheet |
@@ -62,7 +64,9 @@ directly to disk (`outputDir`); set `SPRIXY_MCP_ALLOW_WRITE=false` to disable th
 
 Paid tools run on the user’s own provider keys and respect the budgets configured in Sprixy (a job that would exceed
 them fails with `BUDGET_EXCEEDED`). Generation tools wait for completion by default (`wait: false` to return
-immediately) and return upscaled PNG previews as image content.
+immediately) and return upscaled PNG previews as image content. They all accept `maxCostUsd`, the most you accept to
+pay: it is required when `sprixy_estimate_cost` answers `needsCostCap: true` (unknown price) and refuses a job
+estimated above it.
 
 ## Example prompts for Claude Code
 

@@ -5,6 +5,7 @@ import { del, fmtUsd, get, patch, post, type Estimate, type Lora } from '../api'
 import { useDebounced, useLoras, useModels, useProjects } from '../hooks';
 import { Empty, Field, Icon, Modal, Segmented, useToast } from '../components/ui';
 import { priceLabel } from '../components/ModelPicker';
+import { useStartJob } from '../components/CostGuard';
 
 const FAMILIES = [
   { id: 'z-image', label: 'Z-Image Turbo' },
@@ -111,6 +112,7 @@ function ImportLoraModal({ onClose }: { onClose: () => void }) {
 
 function TrainModal({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
+  const startJob = useStartJob();
   const toast = useToast();
   const trainers = useModels('train');
   const projects = useProjects();
@@ -127,8 +129,9 @@ function TrainModal({ onClose }: { onClose: () => void }) {
   const d = useDebounced(spec, 400);
   const est = useQuery({ queryKey: ['estimate', d], queryFn: () => post<Estimate>('/api/v1/generations/estimate', d), enabled: !!d, retry: false });
   const run = useMutation({
-    mutationFn: () => post('/api/v1/generations', spec),
-    onSuccess: () => { toast('success', 'Training started — it appears in Jobs; the LoRA is added automatically when done'); void qc.invalidateQueries({ queryKey: ['generations'] }); onClose(); },
+    mutationFn: () => startJob(spec!),
+    onSuccess: (g) => {
+      if (!g) return; toast('success', 'Training started — it appears in Jobs; the LoRA is added automatically when done'); void qc.invalidateQueries({ queryKey: ['generations'] }); onClose(); },
     onError: (e) => toast('error', (e as Error).message),
   });
   const ds = datasets.data?.items.find((x) => x.id === datasetId);

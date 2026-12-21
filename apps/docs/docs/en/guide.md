@@ -25,7 +25,12 @@ cel shading, 1-pixel outline, limited palette (Endesga 32), plain flat magenta b
 
 **Generate** takes a kind (Character, Sprite, Object, Environment, Tileset, Texture, UI, Icon), a prompt, a count
 (1–4), the native size, a model, LoRAs, style references, a seed and the free post-processing options. The estimate
-updates as you type; **Ctrl/⌘ + Enter** starts the job. Results appear on the right as they finish.
+updates as you type; **Ctrl/⌘ + Enter** starts the job. Results appear on the right as they finish. When the price
+of a model is unknown, Sprixy asks for the most you accept to pay before it starts; that amount counts against your
+budgets.
+
+**Models** (sidebar) adds any model of fal.ai’s catalog: search it or paste its id, and Sprixy reads its schema to know
+what it can do. See [Providers](providers.md#any-fal-ai-model).
 
 ![The Generate screen](../assets/generate.jpg)
 

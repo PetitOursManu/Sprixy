@@ -28,7 +28,8 @@ export async function aiRoutes(app: FastifyInstance) {
     return {
       items: Object.values(PROVIDERS).map((p) => ({
         id: p.id, name: p.name, website: p.website, keyHelpUrl: p.keyHelpUrl, description: p.description, keyHint: p.keyHint ?? null,
-        billingKeyHelp: p.billingKeyHelp ?? null, supportsBalance: !!p.getBalance, configured: hasKey(u.id, p.id),
+        billingKeyHelp: p.billingKeyHelp ?? null, supportsBalance: !!p.getBalance, supportsAddingModels: !!p.searchModels && !!p.describeModel,
+        configured: hasKey(u.id, p.id),
       })),
     };
   });
@@ -40,15 +41,15 @@ export async function aiRoutes(app: FastifyInstance) {
     },
   }, async (req) => {
     const u = requireUser(req);
-    const models = await listModels({ capability: req.query.capability as Capability | undefined, provider: req.query.provider as ProviderId | undefined });
-    return { defaults: DEFAULT_MODELS, items: models.map((m) => ({ ...m, available: hasKey(u.id, m.provider) })) };
+    const models = await listModels({ capability: req.query.capability as Capability | undefined, provider: req.query.provider as ProviderId | undefined }, u.id);
+    return { defaults: DEFAULT_MODELS, items: models.map(({ custom, ...m }) => ({ ...m, custom: !!custom, customId: custom?.rowId ?? null, available: hasKey(u.id, m.provider) })) };
   });
 
   r.get('/api/v1/models/:id/price', {
     schema: { tags: ['models'], summary: 'Live unit price for a model (refreshed from the provider when possible)', params: idParam },
   }, async (req) => {
     const u = requireUser(req);
-    const m = await getModel(req.params.id);
+    const m = await getModel(req.params.id, u.id);
     const sample: TaskRequest = m.capabilities.includes('train')
       ? { task: 'train', zip: Buffer.alloc(0), steps: 1000 }
       : m.capabilities.includes('animate') ? { task: 'animate', prompt: '', image: { data: Buffer.alloc(0), mime: 'image/png' }, numFrames: 33, fps: 16, resolution: '480p' }

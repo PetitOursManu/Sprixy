@@ -59,6 +59,24 @@ export interface Asset {
   createdAt: number;
 }
 
+/** A model added by its provider id (any fal.ai endpoint…), with how Sprixy maps its parameters. */
+export interface CustomModel {
+  id: string;
+  modelId: string;
+  provider: string;
+  endpoint: string;
+  name: string;
+  description: string;
+  category: string | null;
+  status: 'ready' | 'needs_confirmation';
+  capabilities: string[];
+  mapping: Record<string, unknown> | null;
+  choices: { key: 'image' | 'capability'; options: string[]; selected: string | null; reason: string }[];
+  warnings: string[];
+  usedFields: string[];
+  price: { unit: string; usd: number; currency: string } | null;
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -124,7 +142,13 @@ export class SprixyClient {
   createProject(body: { name: string; description?: string; artDirection?: Record<string, unknown> }) { return this.request<Project>('POST', '/api/v1/projects', body); }
   updateArtDirection(id: string, patch: Record<string, unknown>) { return this.request('PUT', `/api/v1/projects/${id}/art-direction`, patch); }
   listModels(capability?: string) { return this.request<{ items: unknown[]; defaults: Record<string, string> }>('GET', `/api/v1/models${capability ? `?capability=${capability}` : ''}`); }
-  estimate(spec: Record<string, unknown>) { return this.request<{ estimate: { usd: number | null; source: string; breakdown: string }; finalPrompt: string; warnings: string[] }>('POST', '/api/v1/generations/estimate', spec); }
+  /** `needsCostCap`: the price is unknown, so the job only runs with `maxCostUsd` (counted against the budgets). */
+  estimate(spec: Record<string, unknown>) { return this.request<{ estimate: { usd: number | null; source: string; breakdown: string }; needsCostCap: boolean; finalPrompt: string; warnings: string[] }>('POST', '/api/v1/generations/estimate', spec); }
+  searchProviderModels(provider: string, q: { q?: string; category?: string; cursor?: string } = {}) { return this.request<{ items: { endpoint: string; name: string; category: string | null; description: string; status: string | null; added: boolean }[]; nextCursor: string | null }>('GET', `/api/v1/providers/${encodeURIComponent(provider)}/models/search${qs(q)}`); }
+  listCustomModels(provider?: string) { return this.request<{ items: CustomModel[] }>('GET', `/api/v1/models/custom${qs({ provider })}`); }
+  addCustomModel(body: { provider: string; endpoint: string; choices?: { image?: string; capability?: 'removeBg' } }) { return this.request<CustomModel>('POST', '/api/v1/models/custom', body); }
+  updateCustomModel(id: string, patch: { name?: string; choices?: { image?: string; capability?: 'removeBg' }; refresh?: boolean }) { return this.request<CustomModel>('PATCH', `/api/v1/models/custom/${encodeURIComponent(id)}`, patch); }
+  deleteCustomModel(id: string) { return this.request<{ ok: true }>('DELETE', `/api/v1/models/custom/${encodeURIComponent(id)}`); }
   startJob(spec: Record<string, unknown>) { return this.request<Generation>('POST', '/api/v1/generations', spec); }
   getGeneration(id: string) { return this.request<Generation>('GET', `/api/v1/generations/${id}`); }
   cancelGeneration(id: string) { return this.request<Generation>('POST', `/api/v1/generations/${id}/cancel`); }

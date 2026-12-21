@@ -38,9 +38,16 @@ export const postProcessSchema = z.object({
   dither: z.enum(['none', 'floyd-steinberg', 'atkinson', 'bayer2', 'bayer4', 'bayer8']).optional(),
 });
 
+/** The most the caller accepts to pay for one job. Required when the price is unknown; refuses a job estimated above it. */
+const costCap = {
+  maxCostUsd: z.number().positive().max(10_000).optional()
+    .describe('Most you accept to pay for this job (USD). Required when the price is unknown; counted against your budgets in that case.'),
+};
+
 export const jobSpecSchema = z.discriminatedUnion('task', [
   z.object({
     task: z.literal('generate'),
+    ...costCap,
     projectId: z.string(),
     kind: z.enum(GENERATABLE_KINDS),
     prompt: z.string().min(1).max(2000),
@@ -57,6 +64,7 @@ export const jobSpecSchema = z.discriminatedUnion('task', [
   }),
   z.object({
     task: z.literal('variant'),
+    ...costCap,
     assetId: z.string(),
     prompt: z.string().min(1).max(2000),
     modelId: z.string().optional(),
@@ -68,6 +76,7 @@ export const jobSpecSchema = z.discriminatedUnion('task', [
   }),
   z.object({
     task: z.literal('directions'),
+    ...costCap,
     assetId: z.string(),
     directions: z.union([z.literal(4), z.literal(8)]).default(4),
     baseDirection: z.enum(['south', 'east']).default('south'),
@@ -76,6 +85,7 @@ export const jobSpecSchema = z.discriminatedUnion('task', [
   }),
   z.object({
     task: z.literal('animate'),
+    ...costCap,
     assetId: z.string(),
     /** What the character does (required for `video` and `sheet`; ignored by `charsheet`). */
     action: z.string().max(500).default(''),
@@ -92,11 +102,13 @@ export const jobSpecSchema = z.discriminatedUnion('task', [
   }),
   z.object({
     task: z.literal('removeBg'),
+    ...costCap,
     assetId: z.string(),
     modelId: z.string().optional(),
   }),
   z.object({
     task: z.literal('inpaint'),
+    ...costCap,
     assetId: z.string(),
     prompt: z.string().min(1).max(1000),
     /** Region to repaint, in asset pixels. Everything outside stays byte-identical. */
@@ -109,6 +121,7 @@ export const jobSpecSchema = z.discriminatedUnion('task', [
   }),
   z.object({
     task: z.literal('train'),
+    ...costCap,
     name: z.string().min(1).max(120),
     datasetId: z.string(),
     modelId: z.string().default(DEFAULT_MODELS.train),
@@ -258,11 +271,11 @@ function resolveLoras(userId: string, model: ModelDef, sel: { loraId: string; sc
   return out.slice(0, model.maxLoras ?? 3);
 }
 
-async function pickModel(id: string | undefined, fallbacks: (string | undefined)[], cap: Capability, alt?: Capability): Promise<ModelDef> {
+async function pickModel(userId: string, id: string | undefined, fallbacks: (string | undefined)[], cap: Capability, alt?: Capability): Promise<ModelDef> {
   const candidates = [id, ...fallbacks, DEFAULT_MODELS[cap]].filter((x): x is string => !!x);
   for (const c of candidates) {
     try {
-      const m = await getModel(c);
+      const m = await getModel(c, userId);
       if (m.capabilities.includes(cap) || (alt && m.capabilities.includes(alt))) return m;
       if (c === id) throw badRequest(`Model ${m.name} cannot do "${cap}"`);
     } catch (e) {
@@ -399,7 +412,7 @@ export async function planJob(userId: string, spec: JobSpec): Promise<Plan> {
     const kind = spec.kind as GeneratableKind;
     const kspec = KIND_SPECS[kind];
     const refIds = spec.referenceAssetIds ?? ad.referenceAssetIds;
-    let model = await pickModel(spec.modelId, [ad.models.image], 'txt2img', 'edit');
+    let model = await pickModel(userId, spec.modelId, [ad.models.image], 'txt2img', 'edit');
     const useRefs = refIds.length > 0 && model.capabilities.includes('edit');
     if (refIds.length && !useRefs) warnings.push(`${model.name} cannot use reference images — references ignored`);
     if (!model.capabilities.includes('txt2img') && !useRefs) model = await getModel(DEFAULT_MODELS.txt2img);
@@ -421,7 +434,7 @@ export async function planJob(userId: string, spec: JobSpec): Promise<Plan> {
     const calls: { model: ModelDef; req: TaskRequest }[] = reqs.map((r) => ({ model, req: r }));
     let bgModel: ModelDef | null = null;
     if (post.removeBackground === 'ai') {
-      bgModel = await pickModel(ad.models.removeBg, [], 'removeBg');
+      bgModel = await pickModel(userId, ad.models.removeBg, [], 'removeBg');
       for (let i = 0; i < spec.count; i++) calls.push({ model: bgModel, req: { task: 'removeBg', image: { data: Buffer.alloc(0), mime: 'image/png' } } });
     }
     return {
@@ -457,7 +470,7 @@ export async function planJob(userId: string, spec: JobSpec): Promise<Plan> {
   if (spec.task === 'variant') {
     const base = getAssetRow(userId, spec.assetId);
     const ad = projectArtDirection(userId, base.project_id);
-    const model = await pickModel(spec.modelId, [ad.models.edit], 'edit', 'img2img');
+    const model = await pickModel(userId, spec.modelId, [ad.models.edit], 'edit', 'img2img');
     const loras = resolveLoras(userId, model, spec.loras ?? ad.loras, warnings);
     const img = await loadAssetImage(base);
     const ref = await pngInput(referenceFrom(img));
@@ -500,7 +513,7 @@ export async function planJob(userId: string, spec: JobSpec): Promise<Plan> {
   if (spec.task === 'directions') {
     const base = getAssetRow(userId, spec.assetId);
     const ad = projectArtDirection(userId, base.project_id);
-    const model = await pickModel(spec.modelId, [ad.models.edit], 'edit');
+    const model = await pickModel(userId, spec.modelId, [ad.models.edit], 'edit');
     const img = await loadAssetImage(base);
     const ref = await pngInput(referenceFrom(img));
     const order = spec.directions === 4 ? ['south', 'east', 'north', 'west'] : ['south', 'south-east', 'east', 'north-east', 'north', 'north-west', 'west', 'south-west'];
@@ -566,7 +579,7 @@ export async function planJob(userId: string, spec: JobSpec): Promise<Plan> {
     if (!spec.action.trim()) throw badRequest('"action" is required for the video and sheet methods');
 
     if (spec.method === 'video') {
-      const model = await pickModel(spec.modelId, [ad.models.animate], 'animate');
+      const model = await pickModel(userId, spec.modelId, [ad.models.animate], 'animate');
       // Give the character room to move, then upscale for the video model.
       const padW = Math.round(img.width * 1.5 / 2) * 2, padH = Math.round(img.height * 1.5 / 2) * 2;
       const padded = resizeCanvas(img, padW, padH, 'center');
@@ -602,7 +615,7 @@ export async function planJob(userId: string, spec: JobSpec): Promise<Plan> {
     }
 
     // Sprite-sheet method: an edit model draws all frames at once from the reference.
-    const model = await pickModel(spec.modelId, [ad.models.edit], 'edit');
+    const model = await pickModel(userId, spec.modelId, [ad.models.edit], 'edit');
     const n = Math.min(spec.frames, 8);
     const cols = Math.min(n, 4), rows = Math.ceil(n / 4);
     const ref = await pngInput(referenceFrom(img));
@@ -639,7 +652,7 @@ export async function planJob(userId: string, spec: JobSpec): Promise<Plan> {
   if (spec.task === 'inpaint') {
     const base = getAssetRow(userId, spec.assetId);
     const ad = projectArtDirection(userId, base.project_id);
-    const model = await pickModel(spec.modelId, [ad.models.edit], 'edit');
+    const model = await pickModel(userId, spec.modelId, [ad.models.edit], 'edit');
     const img = spec.image ? await decodeImage(await fetchBinary(spec.image)) : await loadAssetImage(base);
     const r = { x: Math.min(spec.rect.x, img.width - 1), y: Math.min(spec.rect.y, img.height - 1), w: spec.rect.w, h: spec.rect.h };
     r.w = Math.max(1, Math.min(r.w, img.width - r.x));
@@ -692,7 +705,7 @@ export async function planJob(userId: string, spec: JobSpec): Promise<Plan> {
   if (spec.task === 'removeBg') {
     const base = getAssetRow(userId, spec.assetId);
     const ad = projectArtDirection(userId, base.project_id);
-    const model = await pickModel(spec.modelId, [ad.models.removeBg], 'removeBg');
+    const model = await pickModel(userId, spec.modelId, [ad.models.removeBg], 'removeBg');
     const img = await loadAssetImage(base);
     const k = Math.max(1, Math.floor(1024 / Math.max(img.width, img.height)));
     // Flatten transparent areas onto a neutral that contrasts with the subject (a dark sprite on black
@@ -721,7 +734,7 @@ export async function planJob(userId: string, spec: JobSpec): Promise<Plan> {
   }
 
   // train
-  const model = await pickModel(spec.modelId, [], 'train');
+  const model = await pickModel(userId, spec.modelId, [], 'train');
   const ds = getDb().get<{ id: string; name: string; default_caption: string; project_id: string | null }>('SELECT * FROM datasets WHERE id = ? AND user_id = ?', spec.datasetId, userId);
   if (!ds) throw badRequest('Dataset not found');
   const images = getDb().all<{ file: string; caption: string; rights_confirmed: number }>('SELECT * FROM dataset_images WHERE dataset_id = ? ORDER BY created_at', ds.id);
@@ -799,23 +812,44 @@ export async function estimateJob(userId: string, spec: JobSpec) {
     model: { id: plan.model.id, name: plan.model.name, provider: plan.model.provider },
     calls: plan.calls.length,
     estimate: plan.estimate,
+    /** The price is unknown: the job only runs with a maxCostUsd, which counts against the budgets. */
+    needsCostCap: plan.estimate.source === 'unknown',
     finalPrompt: plan.finalPrompt,
     warnings: plan.warnings,
   };
+}
+
+/**
+ * What a job reserves against the budgets. A known estimate is reserved as is (and refused if above maxCostUsd). An
+ * unknown price needs maxCostUsd: that ceiling is reserved, and recorded as the cost if the provider reports none.
+ */
+export function costToReserve(estimate: CostEstimate, maxCostUsd: number | undefined): { usd: number; source: string } {
+  if (estimate.source === 'unknown') {
+    if (maxCostUsd === undefined) {
+      throw new HttpError(409, 'COST_UNKNOWN', `The price of this job is unknown (${estimate.breakdown}). Pass maxCostUsd — the most you accept to pay — to run it; it counts against your budgets.`, { estimate });
+    }
+    return { usd: Math.max(maxCostUsd, estimate.usd ?? 0), source: 'ceiling' };
+  }
+  const usd = estimate.usd ?? 0;
+  if (maxCostUsd !== undefined && usd > maxCostUsd) {
+    throw new HttpError(402, 'BUDGET_EXCEEDED', `Estimated cost $${usd.toFixed(4)} is above your maxCostUsd of $${maxCostUsd}`);
+  }
+  return { usd, source: estimate.source };
 }
 
 /** Validate, budget-check, persist and start a job. Returns immediately (poll the generation). */
 export async function createJob(userId: string, spec: JobSpec, opts: { webhookUrl?: string } = {}) {
   const plan = await planJob(userId, spec);
   for (const c of plan.calls) getSecret(userId, c.model.provider); // fail fast if a key is missing
-  assertWithinBudget(userId, plan.estimate.usd);
+  const reserved = costToReserve(plan.estimate, spec.maxCostUsd);
+  assertWithinBudget(userId, reserved.usd);
   const id = newId('gen_');
   const db = getDb();
   db.run(
     `INSERT INTO generations (id,user_id,project_id,task,kind,model_id,provider,endpoint,prompt,final_prompt,params_json,status,estimated_cost,cost_source,result_json,created_at,webhook_url)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     id, userId, plan.projectId, plan.task, plan.kind, plan.model.id, plan.model.provider, plan.model.endpoint, plan.prompt, plan.finalPrompt,
-    JSON.stringify(spec), 'queued', plan.estimate.usd, plan.estimate.source, JSON.stringify({ warnings: plan.warnings }), Date.now(), opts.webhookUrl ?? null,
+    JSON.stringify(spec), 'queued', reserved.usd, reserved.source, JSON.stringify({ warnings: plan.warnings }), Date.now(), opts.webhookUrl ?? null,
   );
   void execute(id, userId, plan);
   return getGeneration(userId, id);
@@ -856,11 +890,14 @@ async function execute(id: string, userId: string, plan: Plan, resume?: Provider
   };
   try {
     const out = await plan.execute(ctx);
-    const actual = reportedAny ? reported : plan.estimate.usd;
-    const prev = parseJson<Record<string, unknown>>(db.get<{ result_json: string }>('SELECT result_json FROM generations WHERE id=?', id)?.result_json, {});
+    const stored = db.get<{ result_json: string; estimated_cost: number | null }>('SELECT result_json, estimated_cost FROM generations WHERE id=?', id);
+    // An unknown price was run under a ceiling (maxCostUsd): without a reported cost, the ceiling is what we record.
+    const unknownPrice = plan.estimate.source === 'unknown';
+    const actual = reportedAny ? reported : unknownPrice ? stored?.estimated_cost ?? null : plan.estimate.usd;
+    const prev = parseJson<Record<string, unknown>>(stored?.result_json, {});
     db.run(
       `UPDATE generations SET status='succeeded', progress=NULL, actual_cost=?, cost_source=?, output_asset_ids=?, result_json=?, finished_at=? WHERE id=?`,
-      actual, reportedAny ? 'provider' : `estimate:${plan.estimate.source}`, JSON.stringify(out.assets.map((a) => a.id)),
+      actual, reportedAny ? 'provider' : unknownPrice ? 'ceiling' : `estimate:${plan.estimate.source}`, JSON.stringify(out.assets.map((a) => a.id)),
       JSON.stringify({ ...prev, extra: out.extra ?? null }), Date.now(), id,
     );
   } catch (e) {

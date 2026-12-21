@@ -183,4 +183,25 @@ export const MIGRATIONS: string[] = [
   /* 6 — provider-owned request handle (JSON: provider, call index, handle with adapter-specific data) for resume/cancel */ `
   ALTER TABLE generations ADD COLUMN provider_handle_json TEXT;
   `,
+  /* 7 — models added by their provider id (fal.ai endpoint…): analysed schema, parameter mapping, price */ `
+  CREATE TABLE custom_models (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    endpoint TEXT NOT NULL,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    category TEXT,
+    status TEXT NOT NULL,
+    capabilities_json TEXT NOT NULL DEFAULT '[]',
+    mapping_json TEXT,
+    analysis_json TEXT NOT NULL DEFAULT '{}',
+    choices_json TEXT NOT NULL DEFAULT '{}',
+    schema_json TEXT NOT NULL,
+    price_json TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(user_id, provider, endpoint)
+  );
+  `,
 ];

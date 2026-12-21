@@ -30,6 +30,8 @@ export interface TestApp {
   call(method: string, url: string, payload?: unknown): Promise<InjectResult>;
   /** Poll a generation until it leaves queued/running. */
   waitJob(id: string, timeoutMs?: number): Promise<Record<string, unknown> & { status: string }>;
+  /** Call an MCP tool through the remote /mcp endpoint (with an API token); returns the parsed JSON of its first text block. */
+  mcp(tool: string, args?: Record<string, unknown>): Promise<{ isError?: boolean; data: any; content: { type: string; text?: string }[] }>;
   close(): Promise<void>;
 }
 
@@ -40,6 +42,7 @@ export async function startApp(): Promise<TestApp> {
   const res = await app.inject({ method: 'POST', url: '/api/v1/auth/register', payload: { email: 'dev@example.test', name: 'Dev', password: 'correct horse battery' } });
   const cookie = String(res.headers['set-cookie']).split(';')[0];
   const userId = res.json().user.id as string;
+  let token: string | undefined;
   const call = async (method: string, url: string, payload?: unknown): Promise<InjectResult> =>
     app.inject({ method: method as 'GET', url, payload: payload as object, headers: { cookie } });
   return {
@@ -52,6 +55,16 @@ export async function startApp(): Promise<TestApp> {
         if (Date.now() > deadline) throw new Error(`job ${id} still ${g.status}: ${g.progress}`);
         await new Promise((r) => setTimeout(r, 10));
       }
+    },
+    async mcp(tool, args = {}) {
+      token ??= (await call('POST', '/api/v1/tokens', { name: 'mcp-test' })).json().token as string;
+      const headers = { authorization: `Bearer ${token}`, accept: 'application/json, text/event-stream', 'content-type': 'application/json' };
+      const res = await app.inject({ method: 'POST', url: '/mcp', headers, payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: args } } });
+      const result = res.json().result as { isError?: boolean; content: { type: string; text?: string }[] };
+      const first = result.content.find((c) => c.type === 'text')?.text ?? 'null';
+      let data: unknown = first;
+      try { data = JSON.parse(first); } catch { /* plain text */ }
+      return { isError: result.isError, data, content: result.content };
     },
     async close() {
       await app.close();

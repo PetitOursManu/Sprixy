@@ -137,8 +137,41 @@ export interface ProviderInfo {
   keyHint: string | null;
   billingKeyHelp: string | null;
   supportsBalance: boolean;
+  /** Any model of its catalog can be added by id (Models page). */
+  supportsAddingModels: boolean;
   /** You (or an administrator sharing keys) configured a key. */
   configured: boolean;
+}
+
+/** A model you added by its provider id, as the server analysed it. */
+export interface CustomModel {
+  id: string;
+  modelId: string;
+  provider: string;
+  endpoint: string;
+  name: string;
+  description: string;
+  category: string | null;
+  status: 'ready' | 'needs_confirmation';
+  capabilities: Capability[];
+  mapping: Record<string, unknown> | null;
+  choices: { key: 'image' | 'capability'; options: string[]; selected: string | null; reason: string }[];
+  warnings: string[];
+  usedFields: string[];
+  selected: { image?: string; capability?: string };
+  price: { unit: string; usd: number; currency: string } | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface RemoteModel {
+  endpoint: string;
+  name: string;
+  category: string | null;
+  description: string;
+  thumbnailUrl: string | null;
+  status: string | null;
+  added: boolean;
 }
 
 export interface Model {
@@ -158,6 +191,9 @@ export interface Model {
   size?: string;
   singleImage?: boolean;
   dynamic?: boolean;
+  /** Added by you from the provider's catalog (Models page). */
+  custom?: boolean;
+  customId?: string | null;
   available: boolean;
 }
 
@@ -191,6 +227,8 @@ export interface Estimate {
   model: { id: string; name: string; provider: string };
   calls: number;
   estimate: { usd: number | null; source: 'live' | 'catalog' | 'unknown'; breakdown: string };
+  /** The price is unknown: starting the job asks for a maximum (maxCostUsd). */
+  needsCostCap?: boolean;
   finalPrompt: string;
   warnings: string[];
 }

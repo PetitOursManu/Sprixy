@@ -1,0 +1,287 @@
+{
+ "endpoint_id": "fal-ai/z-image/turbo",
+ "metadata": {
+  "display_name": "Z Image Turbo",
+  "category": "text-to-image",
+  "status": "active",
+  "tags": [
+   "turbo",
+   "z-image",
+   "fast"
+  ]
+ },
+ "openapi": {
+  "openapi": "3.1.0",
+  "paths": {
+   "/fal-ai/z-image/turbo": {
+    "post": {
+     "requestBody": {
+      "required": true,
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ZImageTurboInput"
+        }
+       }
+      }
+     }
+    }
+   },
+   "/fal-ai/z-image/turbo/requests/{request_id}": {
+    "get": {
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ZImageTurboOutput"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "components": {
+   "schemas": {
+    "QueueStatus": {
+     "type": "object",
+     "properties": {
+      "status": {
+       "type": "string",
+       "enum": [
+        "IN_QUEUE",
+        "IN_PROGRESS",
+        "COMPLETED"
+       ]
+      },
+      "request_id": {
+       "type": "string"
+      },
+      "response_url": {
+       "type": "string"
+      },
+      "status_url": {
+       "type": "string"
+      },
+      "cancel_url": {
+       "type": "string"
+      },
+      "logs": {
+       "type": "object",
+       "additionalProperties": true
+      },
+      "metrics": {
+       "type": "object",
+       "additionalProperties": true
+      },
+      "queue_position": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "status",
+      "request_id"
+     ]
+    },
+    "ZImageTurboInput": {
+     "type": "object",
+     "properties": {
+      "acceleration": {
+       "enum": [
+        "none",
+        "regular",
+        "high"
+       ],
+       "default": "regular",
+       "type": "string"
+      },
+      "prompt": {
+       "type": "string"
+      },
+      "output_format": {
+       "enum": [
+        "jpeg",
+        "png",
+        "webp"
+       ],
+       "default": "png",
+       "type": "string"
+      },
+      "enable_safety_checker": {
+       "type": "boolean",
+       "default": true
+      },
+      "seed": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "num_images": {
+       "type": "integer",
+       "minimum": 1,
+       "default": 1,
+       "maximum": 4
+      },
+      "sync_mode": {
+       "type": "boolean",
+       "default": false
+      },
+      "num_inference_steps": {
+       "type": "integer",
+       "minimum": 1,
+       "default": 8,
+       "maximum": 8
+      },
+      "enable_prompt_expansion": {
+       "type": "boolean",
+       "default": false
+      },
+      "image_size": {
+       "default": "landscape_4_3",
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/ImageSize"
+        },
+        {
+         "enum": [
+          "square_hd",
+          "square",
+          "portrait_4_3",
+          "portrait_16_9",
+          "landscape_4_3",
+          "landscape_16_9"
+         ],
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "required": [
+      "prompt"
+     ]
+    },
+    "ZImageTurboOutput": {
+     "type": "object",
+     "properties": {
+      "has_nsfw_concepts": {
+       "type": "array",
+       "items": {
+        "type": "boolean"
+       }
+      },
+      "seed": {
+       "type": "integer"
+      },
+      "prompt": {
+       "type": "string"
+      },
+      "timings": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "number"
+       }
+      },
+      "images": {
+       "type": "array",
+       "items": {
+        "$ref": "#/components/schemas/Image"
+       }
+      }
+     },
+     "required": [
+      "images",
+      "timings",
+      "seed",
+      "has_nsfw_concepts",
+      "prompt"
+     ]
+    },
+    "ImageSize": {
+     "type": "object",
+     "properties": {
+      "height": {
+       "type": "integer",
+       "default": 512,
+       "exclusiveMinimum": 0,
+       "maximum": 14142
+      },
+      "width": {
+       "type": "integer",
+       "default": 512,
+       "exclusiveMinimum": 0,
+       "maximum": 14142
+      }
+     }
+    },
+    "Image": {
+     "type": "object",
+     "properties": {
+      "height": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "content_type": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "file_name": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "url": {
+       "type": "string"
+      },
+      "file_size": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "width": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "url"
+     ]
+    }
+   }
+  }
+ }
+}

@@ -69,6 +69,23 @@ if (job.status === 'succeeded') {
 | `inpaint` | `assetId`, `prompt`, `rect` `{x,y,w,h}` | `image` (PNG data URI of unsaved pixels), `modelId`, `lockPalette`, `seed` — pixels outside `rect` are never modified |
 | `train` | `name`, `datasetId` | `modelId` (trainer), `steps`, `learningRate`, `triggerWord`, `trainingType`, `projectId` |
 
+Every task also accepts **`maxCostUsd`**, the most you accept to pay for the job. A job estimated above it is refused
+(`402 BUDGET_EXCEEDED`). When the price is unknown — `POST /api/v1/generations/estimate` then answers
+`needsCostCap: true` — the job is refused with `409 COST_UNKNOWN` unless you pass `maxCostUsd`: that ceiling counts
+against your budgets and becomes the recorded cost if the provider reports none (`costSource: "ceiling"`).
+
+## Models added by id {#models-added-by-id}
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/v1/providers/:provider/models/search?q=&category=&cursor=` | Search the provider's own catalog (fal.ai: every endpoint); `added` marks yours |
+| `POST /api/v1/models/custom` | `{ provider, endpoint, choices? }`: read the model's schema, map its parameters and store it (`201`). `status`: `ready`, or `needs_confirmation` with `choices` to answer. `422 MODEL_INCOMPATIBLE` with the reason when Sprixy cannot use it |
+| `GET /api/v1/models/custom?provider=` | Your added models: capabilities, mapping (`usedFields`), pending `choices`, `warnings`, `price` |
+| `PATCH /api/v1/models/custom/:id` | `{ name?, choices?: { image?, capability? }, refresh? }`: rename, answer the choices, or read schema and price again |
+| `DELETE /api/v1/models/custom/:id` | Remove it (assets made with it are kept) |
+
+Added models are used like any other with `modelId: "fal:custom/<endpoint>"` (URL-encode it in a path).
+
 ## Webhooks
 
 Add `"webhookUrl": "https://…"` to `POST /api/v1/generations` to be called when the job finishes instead of polling.

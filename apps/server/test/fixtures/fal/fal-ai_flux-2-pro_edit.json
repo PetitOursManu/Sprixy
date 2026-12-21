@@ -1,0 +1,258 @@
+{
+ "endpoint_id": "fal-ai/flux-2-pro/edit",
+ "metadata": {
+  "display_name": "FLUX 2 Pro Edit",
+  "category": "image-to-image",
+  "status": "active",
+  "tags": []
+ },
+ "openapi": {
+  "openapi": "3.1.0",
+  "paths": {
+   "/fal-ai/flux-2-pro/edit": {
+    "post": {
+     "requestBody": {
+      "required": true,
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Flux2ProEditInput"
+        }
+       }
+      }
+     }
+    }
+   },
+   "/fal-ai/flux-2-pro/edit/requests/{request_id}": {
+    "get": {
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Flux2ProEditOutput"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "components": {
+   "schemas": {
+    "QueueStatus": {
+     "type": "object",
+     "properties": {
+      "status": {
+       "type": "string",
+       "enum": [
+        "IN_QUEUE",
+        "IN_PROGRESS",
+        "COMPLETED"
+       ]
+      },
+      "request_id": {
+       "type": "string"
+      },
+      "response_url": {
+       "type": "string"
+      },
+      "status_url": {
+       "type": "string"
+      },
+      "cancel_url": {
+       "type": "string"
+      },
+      "logs": {
+       "type": "object",
+       "additionalProperties": true
+      },
+      "metrics": {
+       "type": "object",
+       "additionalProperties": true
+      },
+      "queue_position": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "status",
+      "request_id"
+     ]
+    },
+    "Flux2ProEditInput": {
+     "type": "object",
+     "properties": {
+      "seed": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "sync_mode": {
+       "default": false,
+       "type": "boolean"
+      },
+      "prompt": {
+       "type": "string"
+      },
+      "output_format": {
+       "type": "string",
+       "default": "jpeg",
+       "enum": [
+        "jpeg",
+        "png"
+       ]
+      },
+      "image_size": {
+       "default": "auto",
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/ImageSize"
+        },
+        {
+         "type": "string",
+         "enum": [
+          "auto",
+          "square_hd",
+          "square",
+          "portrait_4_3",
+          "portrait_16_9",
+          "landscape_4_3",
+          "landscape_16_9"
+         ]
+        }
+       ]
+      },
+      "safety_tolerance": {
+       "type": "string",
+       "default": "2",
+       "enum": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+       ]
+      },
+      "image_urls": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "enable_safety_checker": {
+       "default": true,
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "prompt",
+      "image_urls"
+     ]
+    },
+    "Flux2ProEditOutput": {
+     "type": "object",
+     "properties": {
+      "seed": {
+       "type": "integer"
+      },
+      "images": {
+       "type": "array",
+       "items": {
+        "$ref": "#/components/schemas/Image"
+       }
+      }
+     },
+     "required": [
+      "images",
+      "seed"
+     ]
+    },
+    "ImageSize": {
+     "properties": {
+      "height": {
+       "maximum": 14142,
+       "default": 512,
+       "exclusiveMinimum": 0,
+       "type": "integer"
+      },
+      "width": {
+       "maximum": 14142,
+       "default": 512,
+       "exclusiveMinimum": 0,
+       "type": "integer"
+      }
+     },
+     "type": "object"
+    },
+    "Image": {
+     "type": "object",
+     "properties": {
+      "url": {
+       "type": "string"
+      },
+      "height": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "file_name": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "content_type": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "file_size": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "width": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "url"
+     ]
+    }
+   }
+  }
+ }
+}

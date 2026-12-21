@@ -9,6 +9,7 @@ import './styles.css';
 import { App } from './App';
 import { AuthProvider } from './auth';
 import { ToastProvider } from './components/ui';
+import { CostGuardProvider } from './components/CostGuard';
 import { ApiError } from './api';
 
 const queryClient = new QueryClient({
@@ -25,9 +26,11 @@ createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <ToastProvider>
-          <AuthProvider>
-            <App />
-          </AuthProvider>
+          <CostGuardProvider>
+            <AuthProvider>
+              <App />
+            </AuthProvider>
+          </CostGuardProvider>
         </ToastProvider>
       </BrowserRouter>
     </QueryClientProvider>

@@ -7,6 +7,7 @@ import { Field, Icon, Segmented, Spinner, useToast } from '../components/ui';
 import { ModelPicker } from '../components/ModelPicker';
 import { AssetPicker } from '../components/AssetPicker';
 import { JobCard } from '../components/JobCard';
+import { useStartJob } from '../components/CostGuard';
 
 const KINDS = [
   { kind: 'character', label: 'Character', icon: 'compass' },
@@ -38,6 +39,7 @@ export function GeneratePage() {
   const project = useProject(projectId);
   const qc = useQueryClient();
   const toast = useToast();
+  const startJob = useStartJob();
   const ad = project.data?.artDirection;
   const [kind, setKind] = useState<Kind>('character');
   const [prompt, setPrompt] = useState('');
@@ -92,8 +94,9 @@ export function GeneratePage() {
   });
 
   const run = useMutation({
-    mutationFn: () => post<Generation>('/api/v1/generations', { ...spec, prompt: prompt.trim() }),
-    onSuccess: () => {
+    mutationFn: () => startJob({ ...spec, prompt: prompt.trim() }),
+    onSuccess: (g) => {
+      if (!g) return;
       toast('info', 'Generation started');
       void qc.invalidateQueries({ queryKey: ['generations'] });
     },
@@ -204,8 +207,8 @@ export function GeneratePage() {
           </div>
           <div className="panel-foot" style={{ padding: '16px 20px' }}>
             <div className="grow">
-              <div style={{ fontWeight: 700 }}>Est. <span className="cost">{estimate.isFetching && !est ? '…' : est ? (est.estimate.usd === null ? 'after run' : fmtUsd(est.estimate.usd)) : '—'}</span>
-                {est && <span className={`chip ${est.estimate.source === 'live' ? 'green' : ''}`} style={{ marginLeft: 8 }}>{est.estimate.source === 'live' ? 'live price' : est.estimate.source === 'catalog' ? 'list price' : 'reported after'}</span>}</div>
+              <div style={{ fontWeight: 700 }}>Est. <span className="cost">{estimate.isFetching && !est ? '…' : est ? (est.needsCostCap ? 'unknown' : est.estimate.usd === null ? 'after run' : fmtUsd(est.estimate.usd)) : '—'}</span>
+                {est && <span className={`chip ${est.estimate.source === 'live' ? 'green' : ''}`} style={{ marginLeft: 8 }}>{est.estimate.source === 'live' ? 'live price' : est.estimate.source === 'catalog' ? 'list price' : est.needsCostCap ? 'you set a maximum' : 'reported after'}</span>}</div>
               <div className="small muted">{est ? est.estimate.breakdown : 'Ctrl/⌘ + Enter to generate'}</div>
             </div>
             <button className="btn primary lg" disabled={!prompt.trim() || run.isPending} onClick={() => run.mutate()}>

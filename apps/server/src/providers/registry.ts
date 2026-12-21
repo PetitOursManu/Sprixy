@@ -3,6 +3,7 @@ import { falAdapter } from './fal.js';
 import { openRouterAdapter } from './openrouter.js';
 import type { ProviderAdapter, ProviderId, ModelDef, Capability } from './types.js';
 import { badRequest } from '../lib/errors.js';
+import { customModelDefs, isCustomModelId } from './customDefs.js';
 
 /**
  * Provider registry. To add a provider: implement `ProviderAdapter` in its own file and
@@ -19,17 +20,17 @@ export function getProvider(id: string): ProviderAdapter {
   return p;
 }
 
-export async function listModels(filter?: { capability?: Capability; provider?: ProviderId }): Promise<ModelDef[]> {
+/** Built-in and discovered models of every provider, plus the models this user added by id. */
+export async function listModels(filter?: { capability?: Capability; provider?: ProviderId }, userId?: string): Promise<ModelDef[]> {
   const lists = await Promise.all(Object.values(PROVIDERS).map((p) => p.listModels().catch(() => [] as ModelDef[])));
-  return lists
-    .flat()
+  return [...lists.flat(), ...customModelDefs(userId)]
     .filter((m) => (!filter?.capability || m.capabilities.includes(filter.capability)) && (!filter?.provider || m.provider === filter.provider));
 }
 
-export async function getModel(id: string): Promise<ModelDef> {
+export async function getModel(id: string, userId?: string): Promise<ModelDef> {
   const [provider] = id.split(':');
   const p = getProvider(provider);
-  const m = (await p.listModels()).find((x) => x.id === id);
+  const m = isCustomModelId(id) ? customModelDefs(userId, provider).find((x) => x.id === id) : (await p.listModels()).find((x) => x.id === id);
   if (!m) throw badRequest(`Unknown model "${id}"`);
   return m;
 }

@@ -2,7 +2,7 @@
 title: Fournisseurs, modèles et tarifs
 description: Clés fal.ai et OpenRouter, catalogue des modèles, comparaisons sur essais réels, LoRA et solde dans la barre du haut.
 audience: [admin]
-source_hash: 59ddcaf460ac
+source_hash: 66027c0952ab
 ---
 
 Sprixy fonctionne en **BYOK** : chaque utilisateur enregistre ses propres clés de fournisseur (Settings → Provider
@@ -39,6 +39,40 @@ sinon, les prix catalogue ci-dessous sont utilisés (signalés « list price » 
 Les prix changent : fiez-vous toujours à l'estimation dans l'application (qui indique si elle provient de l'API de
 tarifs en direct) et à votre tableau de bord fal.
 
+### N'importe quel modèle fal.ai, ajouté par son identifiant {#any-fal-ai-model}
+
+Au-delà de cette liste, **Models** (barre latérale) ajoute n'importe quel endpoint fal.ai : cherchez dans le catalogue
+de fal (gratuit, `GET https://api.fal.ai/v1/models`) ou collez un identifiant comme `fal-ai/nano-banana/edit`. Sprixy
+lit alors le schéma OpenAPI du modèle (`expand=openapi-3.0`) et en déduit :
+
+- **ce qu'il sait faire** : `txt2img` (un prompt, pas d'image en entrée), `edit` (une liste d'images de référence, ou
+  une seule image sans `strength`), `img2img` (une image et un `strength`), `animate` (une image en entrée, une vidéo en
+  sortie) ou `removeBg` (une image en entrée et en sortie, sans prompt) ;
+- **où va chaque paramètre** : `image_url` ou `image_urls`, `image_size` (objet ou préréglage), `width`/`height` ou
+  `aspect_ratio`, `num_images`, `num_frames`, `frames_per_second`, `resolution`, `seed`, `strength`,
+  `negative_prompt`, `output_format` (PNG demandé quand il est proposé). Les champs que Sprixy ne remplit pas gardent
+  les valeurs par défaut du modèle.
+
+Quand c'est ambigu — plusieurs entrées acceptent une image, ou un modèle qui ne prend qu'une image n'est peut-être pas
+un détoureur — le modèle reste en **needs confirmation** (à confirmer) jusqu'à votre choix. Un modèle que Sprixy ne
+sait pas utiliser est refusé avec la raison et n'est pas enregistré : sortie texte vers vidéo, audio ou 3D, entrée
+obligatoire que Sprixy ne peut pas fournir (un masque, une vidéo…), endpoints d'entraînement. Les LoRA ne sont pas
+envoyées aux modèles ajoutés (Sprixy ne peut pas savoir à quelle famille de LoRA ils appartiennent).
+
+Les modèles ajoutés sont enregistrés par compte, apparaissent dans tous les sélecteurs de modèles (marqués *added*) et
+dans `sprixy_list_models`, et leur identifiant est `fal:custom/<endpoint>`.
+
+**Prix.** Sprixy lit le prix unitaire avec `GET /v1/models/pricing` (avec votre clé). Le prix par image, par
+mégapixel, par vidéo et par seconde de vidéo est calculé directement ; les autres unités (secondes de GPU…) sont
+chiffrées par exécution avec l'API d'estimation de fal (`POST /v1/models/pricing/estimate`, jamais facturée). Quand
+aucun prix ne peut être calculé, il est affiché comme **inconnu** et une tâche ne démarre qu'avec un maximum que vous
+acceptez de payer (`maxCostUsd`) : ce plafond compte dans vos budgets et il est enregistré comme coût (fal ne renvoie
+pas le coût réel d'une exécution).
+
+**Sécurité.** Les identifiants sont vérifiés selon un format strict avant toute requête, les URL de base sont fixes,
+et les URL de statut, de résultat et d'annulation renvoyées par fal ne sont suivies que vers les hôtes de file
+d'attente de fal. Vous ne donnez jamais à Sprixy une URL à appeler.
+
 ### Le solde dans la barre du haut {#balance-in-the-top-bar}
 
 Sprixy affiche le crédit fal.ai restant dans sa barre du haut (en orange sous 1 $). fal.ai n'expose la facturation
@@ -58,6 +92,8 @@ références, animations par planche de sprites).
 Les appels utilisent l'Images API (`POST /api/v1/images`), avec un repli sur les chat completions avec
 `modalities: ["image","text"]`. Le **coût exact** renvoyé par OpenRouter (`usage.cost`) est enregistré ; les
 estimations avant exécution sont des approximations (≈ 1290 jetons de sortie par image).
+Un modèle sans prix publié demande un maximum avant de s'exécuter (voir *Prix* ci-dessus), puis enregistre le coût
+exact renvoyé par OpenRouter.
 
 ## Familles de LoRA
 
