@@ -9,6 +9,26 @@ Claude Desktop, any MCP client) can create projects, generate, edit, animate, se
 
 Create an API token first: **Settings → API tokens**.
 
+## Claude Code plugin (recommended)
+
+The repository is also a Claude Code plugin marketplace. The plugin connects to your server's `/mcp` and adds six short
+workflow skills (`basics`, `sprites`, `animations`, `tilesets`, `ui-kits`, `godot-export`). Set two environment
+variables where Claude Code runs, then install:
+
+```bash
+export SPRIXY_URL=https://sprixy.example.com   # default http://localhost:3210
+export SPRIXY_TOKEN=spx_YOUR_TOKEN
+```
+
+```
+/plugin marketplace add PetitOursManu/Sprixy
+/plugin install sprixy@sprixy
+```
+
+The plugin's `.mcp.json` reads both variables (`${SPRIXY_URL:-http://localhost:3210}/mcp` and
+`Bearer ${SPRIXY_TOKEN}`): no secret is stored in the repository. Restart Claude Code after changing them; `/mcp`
+shows whether `sprixy` is connected. The plugin lives in [`plugin/`](https://github.com/PetitOursManu/Sprixy/tree/main/plugin).
+
 ## Option A — remote (hosted by your Sprixy instance)
 
 Every Sprixy server exposes a stateless Streamable HTTP endpoint at `/mcp`:
@@ -31,7 +51,15 @@ claude mcp add sprixy \
 ```
 
 Once `@sprixy/mcp` is published on npm (see the roadmap), the last line becomes `-- npx -y @sprixy/mcp`. In stdio mode, `sprixy_export_asset` can write files
-directly to disk (`outputDir`); set `SPRIXY_MCP_ALLOW_WRITE=false` to disable that.
+directly to disk (`outputDir`); set `SPRIXY_MCP_ALLOW_WRITE=false` to disable that. Tools that take an image also
+accept a local `path` (`SPRIXY_MCP_ALLOW_READ=false` disables reading files).
+
+## Local files with a remote server
+
+A remote server cannot read your disk. `sprixy_create_upload_link` returns a one-time link (15 minutes) and the `curl`
+and PowerShell commands that send a file with it; the agent runs the command in its shell and gets the asset back. With
+`assetId`, the link re-imports a retouch made in Aseprite, LibreSprite or any editor: the pixels are replaced and the
+frames kept (same size required), or saved as a variant with `asNew`. See [Upload links](api.md#upload-links).
 
 ## Tools
 
@@ -64,12 +92,14 @@ directly to disk (`outputDir`); set `SPRIXY_MCP_ALLOW_WRITE=false` to disable th
 | `sprixy_edit_region` | paid | Repaint a rectangle (inpainting), palette-locked |
 | `sprixy_get_generation` / `sprixy_list_generations` / `sprixy_cancel_generation` | free | Job tracking |
 | `sprixy_search_assets` / `sprixy_get_asset` / `sprixy_update_asset` | free | Library |
-| `sprixy_import_image` | free | Import + optional pixel-art conversion |
+| `sprixy_import_image` | free | Import (URL, data URI or local `path` in stdio) + optional pixel-art conversion |
+| `sprixy_create_upload_link` | free | One-time link + `curl` command to send a local file to a remote server (new asset or retouch) |
+| `sprixy_replace_asset_image` | free | Replace an asset's pixels with a retouch (local `path` or PNG data URI), frames kept |
 | `sprixy_process_asset` | free | Deterministic processing pipeline |
 | `sprixy_slice_spritesheet` | free | Slice & align frames |
 | `sprixy_build_tileset` | free | Wang 16, dual-grid, blob-47, platformer or isometric tileset from two textures |
 | `sprixy_build_autotile` | free | 16-tile Wang terrain set from two textures |
-| `sprixy_export_asset` | free | PNG / GIF / WebP / spritesheet / ZIP / Godot / Unity / Phaser |
+| `sprixy_export_asset` | free | PNG / GIF / WebP / spritesheet / ZIP / Godot / Unity / Phaser / Aseprite / GameMaker |
 
 Paid tools run on the user’s own provider keys and respect the budgets configured in Sprixy (a job that would exceed
 them fails with `BUDGET_EXCEEDED`). Generation tools wait for completion by default (`wait: false` to return

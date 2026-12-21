@@ -3,7 +3,7 @@
  *   claude mcp add sprixy --env SPRIXY_URL=http://localhost:3210 --env SPRIXY_TOKEN=spx_xxx -- npx -y @sprixy/mcp
  */
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { SprixyClient } from '@sprixy/client';
 import { createSprixyMcpServer } from './server.js';
@@ -23,6 +23,13 @@ const server = createSprixyMcpServer(new SprixyClient({ baseUrl, token }), {
     await writeFile(abs, data);
     return abs;
   },
+  ...(process.env.SPRIXY_MCP_ALLOW_READ === 'false' ? {} : {
+    async readFile(p: string) {
+      const abs = path.resolve(p);
+      if ((await stat(abs)).size > 30 * 1024 * 1024) throw new Error('File too large (max 30 MB)');
+      return new Uint8Array(await readFile(abs));
+    },
+  }),
 });
 
 await server.connect(new StdioServerTransport());

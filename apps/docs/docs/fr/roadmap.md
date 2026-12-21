@@ -1,7 +1,7 @@
 ---
 title: Feuille de route
 description: Ce qui est fait, phase par phase, et ce qui vient ensuite.
-source_hash: d4efe838c97f
+source_hash: c8f600b4668f
 ---
 
 Sprixy est organisé en phases fonctionnelles. Chaque phase livre des fonctionnalités qui marchent (pas de boutons
@@ -52,10 +52,24 @@ Image Edit 2511) avec des comparaisons dans [Fournisseurs](providers.md), de nou
 LoRA, et la méthode d'animation **fiche personnage** en un seul appel (4 directions × marche / attaque / dégâts) via
 une LoRA communautaire de planche de sprites.
 
+## Phase 8 — Tous les modèles, parité avec SpriteCook et plugin Claude ✅
+Les fournisseurs derrière un seul adaptateur (annulation et reprise des tâches en cours) : tout modèle fal.ai ajouté
+par son identifiant, avec ses paramètres déduits de son schéma OpenAPI, Pixel Engine (animation pixel art, par lots),
+Replicate et les workflows ComfyUI auto-hébergés ; un prix inconnu exige un plafond de coût compté dans les budgets.
+Séries d'animations (actions × directions sur un même canevas, relance des échecs), personnages guidés et préréglages
+de génération, nouveaux looks sur des animations existantes (masque alpha et palette conservés), tilesets blob-47,
+plateforme, double grille et isométriques, kits d'interface (description → maquettes → planche → parties modifiables
+avec 9-slice → Godot, Unity, GameMaker), exports GameMaker, liens d'envoi pour les fichiers locaux depuis des agents
+distants, et un plugin Claude Code avec des skills de méthode. Voir l'[analyse concurrentielle](competitive-analysis.md).
+
 ## Ensuite
 - Publier `@sprixy/mcp`, `@sprixy/client` et `@sprixy/core` sur npm.
 - Valider sur des essais réels l'entraînement de LoRA sur fal.ai.
-- Animation pilotée par squelette / points clés ; tuiles blob-47, isométriques et hexagonales ; normal maps.
+- Animation pilotée par squelette / points clés ; tuiles hexagonales ; normal maps.
+- Valider sur des essais réels les modèles Pixel Engine, Replicate et ComfyUI, et les nouveaux looks sur de vraies
+  animations.
+- Fichiers de projet GameMaker (`.yy`) si leur format reçoit une spécification publique ; un paquet Unity avec des
+  tuiles prêtes.
 - Espaces de travail d'équipe et projets partagés.
 - Import des fichiers Aseprite `.aseprite`.
 - Agrandissement par IA respectueux de la palette et option de modèle « nettoyage des pixels ».

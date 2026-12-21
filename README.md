@@ -38,15 +38,15 @@ so a whole game keeps a coherent look.
 | **Region edit** | Select a rectangle in the editor and describe a change: an edit model repaints it, palette-locked, and nothing outside the selection changes. |
 | **Autotiles** | 16-tile Wang corner terrain sets built for free from two textures, exported as Godot terrain sets and Tiled wangsets. |
 | **Animation** | Image-to-video (Wan) → frames extracted, background removed, pixelized, palette-locked, aligned; or an edit model drawing a sprite sheet that is auto-sliced. |
-| **Models** | Multi-provider: fal.ai (Z-Image Turbo, FLUX.2 [klein] 4B/9B, Wan 2.2/2.6, BiRefNet, LoRA trainers) and every image model on OpenRouter (Gemini image, GPT-image, FLUX.2, Seedream, Qwen…). Choose per job by price, quality and capabilities. |
+| **Models** | Multi-provider: fal.ai (curated catalogue, or any fal model added by its id), every image model on OpenRouter, Pixel Engine (pixel-art animation), Replicate and your own ComfyUI workflows. Choose per job by price, quality and capabilities. |
 | **LoRAs** | Community presets, import by URL / Hugging Face id, train your own on fal.ai from an authorized dataset (cost shown and confirmed first), per-project LoRAs with strength. |
 | **Free processing** | Background removal (flood fill / chroma key), true-grid pixelization with automatic grid detection, nearest-neighbour resize, palette reduction (median cut + OKLab k-means), palette mapping with 9 presets or your own, Floyd–Steinberg / Atkinson / Bayer dithering, outline, orphan & pinhole cleanup, recolor (HSL, palette swap), seamless tiles, trim/canvas/crop/flip, spritesheet slicing (grid or automatic), frame alignment. **No AI call, no cost.** |
 | **Editor** | Layered pixel editor: pencil, eraser, fill, line, rectangle, selection (move / copy / paste), eyedropper, mirror drawing, palettes, 200-step history, zoom & pan, grid, frames, onion skin, live animation preview. |
 | **Library** | Projects, search, kinds, tags, favorites, collections, variant trees, generation history with prompt and cost, batch processing / tagging / export. |
-| **Export** | PNG (transparent), GIF, WebP (animated), spritesheet PNG + JSON atlas, metadata JSON, ZIP bundle, **Godot 4** (SpriteFrames / TileSet `.tres`), **Unity** (`.meta` with Point filtering + sprite slicing), **Phaser** (atlas + animations JSON + Tiled `.tsx`), **Aseprite** (`.aseprite` with layers and frames). Integer upscaling. |
+| **Export** | PNG (transparent), GIF, WebP (animated), spritesheet PNG + JSON atlas, metadata JSON, ZIP bundle, **Godot 4** (SpriteFrames / TileSet `.tres` with terrains), **Unity** (`.meta` with Point filtering + sprite slicing), **Phaser** (atlas + animations JSON + Tiled `.tsx`), **Aseprite** (`.aseprite` with layers and frames), **GameMaker** (strip images, tile sets). Integer upscaling. |
 | **Costs** | BYOK keys encrypted server-side (AES-256-GCM). Live prices from fal’s pricing API, real cost from OpenRouter. Estimates before every job, per-day/provider/model usage, monthly & daily budgets, per-job cap, daily job limit (HTTP 402 when exceeded). |
 | **Team** | The admin creates accounts, gives each a monthly / daily spending allowance and can let them generate on the admin's provider keys — keys and provider balance stay hidden. Disable or delete accounts at any time. |
-| **Integrations** | Documented REST API (OpenAPI at `/api/docs`), API tokens, signed job webhooks, official **MCP server** (remote HTTP at `/mcp` or local stdio `@sprixy/mcp`), TypeScript client `@sprixy/client` — usable by Mocky, Muse or any software. Read-only **catalog** of the projects you share with apps: Mocky uses your sprites in its designs, with crisp pixels. |
+| **Integrations** | Documented REST API (OpenAPI at `/api/docs`), API tokens, signed job webhooks, official **MCP server** (remote HTTP at `/mcp` or local stdio `@sprixy/mcp`), **Claude Code plugin** with workflow skills (`/plugin install sprixy --marketplace PetitOursManu/Sprixy`), TypeScript client `@sprixy/client` — usable by Mocky, Muse or any software. Read-only **catalog** of the projects you share with apps: Mocky uses your sprites in its designs, with crisp pixels. |
 
 ## Quick start (Docker)
 
@@ -103,9 +103,9 @@ Preview while writing: `pnpm docs:dev`; check links and translations: `pnpm docs
 
 Sprixy est une application web open source et auto-hébergeable de génération d’assets 2D pour le jeu vidéo
 (sprites pixel art, personnages multi-directions, animations, tilesets, textures, UI, icônes). Elle utilise vos propres
-clés API (fal.ai, OpenRouter), ne nécessite aucun GPU, applique une direction artistique par projet, convertit les images
+clés API (fal.ai, OpenRouter, Pixel Engine, Replicate) ou votre ComfyUI, ne nécessite aucun GPU, applique une direction artistique par projet, convertit les images
 IA en véritable pixel art via un moteur déterministe gratuit, intègre un éditeur pixel art à calques, exporte vers Godot,
-Unity et Phaser, et expose une API REST documentée ainsi qu’un serveur MCP officiel pour Claude Code.
+Unity, Phaser et GameMaker, et expose une API REST documentée, un serveur MCP officiel et un plugin Claude Code.
 
 ## Credits & licenses
 

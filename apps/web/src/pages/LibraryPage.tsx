@@ -348,6 +348,7 @@ const EXPORTS: { id: string; label: string; hint: string }[] = [
   { id: 'unity', label: 'Unity', hint: 'PNG + .meta (Point, sliced)' },
   { id: 'phaser', label: 'Phaser', hint: 'Atlas + anims JSON, Tiled .tsx' },
   { id: 'aseprite', label: 'Aseprite', hint: '.aseprite with layers & frames' },
+  { id: 'gamemaker', label: 'GameMaker', hint: 'Strip _stripN.png / tile set PNG' },
 ];
 
 export function ExportPicker({ onExport, busy }: { onExport: (format: string, scale: number) => void; busy?: boolean }) {

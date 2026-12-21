@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "sprixy": {
+      "type": "http",
+      "url": "${SPRIXY_URL:-http://localhost:3210}/mcp",
+      "headers": { "Authorization": "Bearer ${SPRIXY_TOKEN}" }
+    }
+  }
+}

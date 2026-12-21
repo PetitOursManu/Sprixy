@@ -1,12 +1,12 @@
 import { zipSync } from 'fflate';
 import { randomBytes } from 'node:crypto';
-import { crop, packSheet, sliceGrid, upscaleInteger, type RGBAImage, type Frame } from '@sprixy/core';
+import { BLOB, blit, createImage, crop, packSheet, sliceGrid, upscaleInteger, type RGBAImage, type Frame } from '@sprixy/core';
 import { encodePng, encodeGif, encodeWebp, encodeAnimatedWebp } from '../lib/images.js';
 import { badRequest } from '../lib/errors.js';
 import { getAssetRow, loadAssetImage, assetDto, loadEditorDoc, type AssetRow } from './assets.js';
 import { encodeAseprite, decodeEditorDoc, flattenDoc, type AseFrame, type AseLayer } from '../lib/aseprite.js';
 
-export const EXPORT_FORMATS = ['png', 'gif', 'webp', 'spritesheet', 'json', 'zip', 'godot', 'unity', 'phaser', 'aseprite'] as const;
+export const EXPORT_FORMATS = ['png', 'gif', 'webp', 'spritesheet', 'json', 'zip', 'godot', 'unity', 'phaser', 'aseprite', 'gamemaker'] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
 
 export interface ExportOptions {
@@ -455,6 +455,32 @@ sprite.play('${a.name}');
 
 const enc = (s: string) => new TextEncoder().encode(s);
 
+/**
+ * GameMaker strip image: frames side by side from the left, in a file named `<name>_stripN.png` that the IDE splits into
+ * N frames on import (manual, "Strip Images"). Frames of different sizes are padded to the largest, bottom-centred.
+ */
+export function gmStrip(frames: RGBAImage[]): RGBAImage {
+  const W = Math.max(...frames.map((f) => f.width));
+  const H = Math.max(...frames.map((f) => f.height));
+  const out = createImage(W * frames.length, H);
+  frames.forEach((f, i) => blit(out, f, i * W + Math.floor((W - f.width) / 2), H - f.height));
+  return out;
+}
+
+/** A tile's neighbours, to fill GameMaker's auto tile templates by hand. */
+function gmTileLine(t: TerrainMeta['tiles'][number], terrain: TerrainMeta): string {
+  const at = `column ${t.col}, row ${t.row + 1}`;
+  if (t.corners) {
+    const c = t.corners;
+    return `- ${at}: corners NW ${c.nw} · NE ${c.ne} · SW ${c.sw} · SE ${c.se} (1 = ${terrain.terrains[1] ?? terrain.terrains[0]})`;
+  }
+  const m = t.mask ?? 0;
+  const sides = (Object.keys(BLOB) as (keyof typeof BLOB)[]).filter((k) => m & BLOB[k]);
+  return `- ${at}: ${t.center ? `same terrain at ${sides.length ? sides.join(', ') : 'no neighbour'}` : 'empty'}`;
+}
+
+const GM_CRISP = 'Game Options → your target platform: turn off "Interpolate colours between pixels" to keep the pixels crisp.';
+
 function readme(a: Loaded, target: string, files: string[]): string {
   return `# ${a.row.name} — exported by Sprixy for ${target}
 
@@ -583,6 +609,56 @@ export async function exportAsset(userId: string, id: string, format: ExportForm
       }
       files['README.md'] = enc(readme(a, 'Phaser', Object.keys(files)));
       return { filename: `${a.name}_phaser.zip`, mime: 'application/zip', data: Buffer.from(zipSync(files)) };
+    }
+    case 'gamemaker': {
+      const files: Record<string, Uint8Array> = {};
+      let notes: string;
+      if (a.row.kind === 'tileset' || a.row.kind === 'texture') {
+        // GameMaker keeps the top-left cell of a tile set as the empty tile: an empty first row keeps every tile.
+        const img = scale > 1 ? upscaleInteger(a.image, scale) : a.image;
+        const tw = a.tile.w * scale, th = a.tile.h * scale;
+        const out = createImage(img.width, img.height + th);
+        blit(out, img, 0, th);
+        const file = `ts_${a.name}.png`;
+        files[file] = new Uint8Array(await encodePng(out));
+        const t = a.terrain;
+        notes = `## Import
+
+1. Drag \`${file}\` into the GameMaker IDE: it becomes a sprite.
+2. Create a Tile Set from that sprite, with Tile Width ${tw}, Tile Height ${th}, offset 0 and separation 0.
+
+GameMaker uses the top-left cell of a tile set as its empty tile, so Sprixy added an empty first row: the tile at column c,
+row r of the Sprixy tileset is at column c, row r + 1 here.
+${t ? `
+## Auto tiles
+
+This is a ${t.layout} set${t.layout === 'blob47' ? ' (47 tiles, like GameMaker\'s 47-tile template)' : t.layout === 'wang16' ? ' (16 tiles, like GameMaker\'s 16-tile template)' : ''}. In the Tile Set Editor, open Auto Tiles, pick a
+template and click the matching tile for each template cell. Each tile's neighbours, to match the template:
+
+${t.tiles.map((x) => gmTileLine(x, t)).join('\n')}
+${t.layout === 'dualgrid' ? '\nA dual-grid set is drawn on a grid offset by half a tile from the logic grid: GameMaker auto tiles do not do this by\nthemselves; place the tiles from code (corner values of the four cells around each tile).\n' : ''}` : ''}
+${GM_CRISP}
+`;
+      } else {
+        const frames = frameImages(a).map((f) => (scale > 1 ? upscaleInteger(f, scale) : f));
+        const strip = frames.length > 1;
+        const file = strip ? `spr_${a.name}_strip${frames.length}.png` : `spr_${a.name}.png`;
+        const img = strip ? gmStrip(frames) : frames[0];
+        files[file] = new Uint8Array(await encodePng(img));
+        notes = `## Import
+
+Drag \`${file}\` into the GameMaker IDE (or Sprite Editor → Import).${strip ? ` The \`_strip${frames.length}\` suffix makes GameMaker split it into
+${frames.length} frames of ${img.width / frames.length}×${img.height}px; the suffix is removed from the sprite name.
+
+In the Sprite Editor:
+- Frame Speed: ${a.fps}, "Frames per second".` : '\n\nIn the Sprite Editor:'}
+- Origin: Bottom Centre for a character standing on the ground, Middle Centre otherwise.
+
+${GM_CRISP}
+`;
+      }
+      files['README.md'] = enc(readme(a, 'GameMaker', Object.keys(files)) + '\n' + notes + '\nSprixy does not write GameMaker project files (.yy): it exports images in the form the GameMaker manual documents for import.\n');
+      return { filename: `${a.name}_gamemaker.zip`, mime: 'application/zip', data: Buffer.from(zipSync(files)) };
     }
     default:
       throw badRequest(`Unknown export format ${format}`);

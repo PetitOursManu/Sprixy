@@ -1,0 +1,12 @@
+{
+  "name": "sprixy",
+  "displayName": "Sprixy",
+  "version": "0.1.0",
+  "description": "Generate, animate and export 2D game assets (sprites, characters, animations, tilesets, UI kits) with your own Sprixy server: MCP connection and short workflow skills.",
+  "author": { "name": "PetitOursManu", "url": "https://github.com/PetitOursManu" },
+  "homepage": "https://github.com/PetitOursManu/Sprixy",
+  "repository": "https://github.com/PetitOursManu/Sprixy",
+  "license": "MIT",
+  "privacyPolicyUrl": "https://github.com/PetitOursManu/Sprixy/blob/main/plugin/README.md#privacy",
+  "keywords": ["game-assets", "pixel-art", "sprites", "animation", "tilesets", "ui-kit", "godot", "gamemaker", "mcp"]
+}

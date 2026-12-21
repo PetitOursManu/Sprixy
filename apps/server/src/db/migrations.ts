@@ -298,4 +298,15 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX idx_ui_kits_project ON ui_kits(project_id);
   `,
+  /* 14 — one-time upload links: raw image bytes from a shell (remote MCP), to create an asset or replace its pixels */ `
+  CREATE TABLE upload_tickets (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    target_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    used_at INTEGER
+  );
+  `,
 ];

@@ -109,6 +109,13 @@ export interface UiKit {
   finalAssetId: string | null;
 }
 
+/** A one-time link that takes the raw bytes of an image (15 minutes, one use). */
+export interface UploadLink {
+  id: string; token: string; path: string; url: string; method: 'PUT'; expiresAt: number; maxBytes: number;
+  /** Ready-to-run commands: replace <file> with the local path. */
+  curl: string; powershell: string;
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -168,6 +175,27 @@ export class SprixyClient {
     return { data: new Uint8Array(await res.arrayBuffer()), contentType: res.headers.get('content-type') ?? 'application/octet-stream', filename: /filename="([^"]+)"/.exec(cd)?.[1] };
   }
 
+  /** Send raw bytes (an image file) to an upload link path from createUpload(). */
+  async sendUpload(path: string, data: Uint8Array): Promise<Asset> {
+    const headers: Record<string, string> = { Accept: 'application/json', 'Content-Type': 'application/octet-stream' };
+    let status: number, body: unknown;
+    if (this.transport) {
+      const r = await this.transport({ method: 'PUT', path, body: data, headers });
+      status = r.status;
+      body = r.body;
+    } else {
+      const res = await this.fetchImpl(this.baseUrl + path, { method: 'PUT', headers, body: new Blob([data as Uint8Array<ArrayBuffer>]) });
+      status = res.status;
+      const t = await res.text();
+      try { body = t ? JSON.parse(t) : null; } catch { body = t; }
+    }
+    if (status >= 400) {
+      const err = (body as { error?: { code?: string; message?: string } })?.error;
+      throw new SprixyError(status, err?.code ?? 'HTTP_ERROR', err?.message ?? `HTTP ${status}`);
+    }
+    return body as Asset;
+  }
+
   // ── Convenience methods ──
   listProjects() { return this.request<{ items: Project[] }>('GET', '/api/v1/projects'); }
   getProject(id: string) { return this.request<Project>('GET', `/api/v1/projects/${id}`); }
@@ -193,6 +221,10 @@ export class SprixyClient {
   acceptDraft(id: string) { return this.request<Asset>('POST', `/api/v1/assets/${encodeURIComponent(id)}/accept`); }
   deleteAsset(id: string) { return this.request('DELETE', `/api/v1/assets/${encodeURIComponent(id)}`); }
   importImage(body: { projectId: string; image: string; name?: string; kind?: string; pipeline?: unknown[]; tags?: string[] }) { return this.request<Asset>('POST', '/api/v1/assets/import', body); }
+  /** One-time upload link: { projectId, … } creates an asset, { assetId, asNew? } replaces its pixels (a retouch keeps the frames). */
+  createUpload(body: { projectId?: string; assetId?: string; name?: string; kind?: string; pipeline?: unknown[]; asNew?: boolean }) { return this.request<UploadLink>('POST', '/api/v1/uploads', body); }
+  /** Replace the pixels of an asset with a PNG data URI (same size when it has frames). */
+  replaceAssetImage(id: string, image: string, opts: { saveAsNew?: boolean; name?: string } = {}) { return this.request<Asset>('PUT', `/api/v1/assets/${encodeURIComponent(id)}/image`, { image, ...opts }); }
   usage(days = 30) { return this.request('GET', `/api/v1/usage?days=${days}`); }
   /** Generation presets saved in a project (named job settings). */
   listPresets(projectId: string) { return this.request<{ items: { id: string; name: string; description: string; task: string; spec: Record<string, unknown> }[] }>('GET', `/api/v1/projects/${encodeURIComponent(projectId)}/presets`); }

@@ -52,7 +52,7 @@ export async function uikitRoutes(app: FastifyInstance) {
   r.post('/api/v1/ui-kits/:id/finalize', { schema: { tags: ['ui-kits'], summary: 'Create the final kit asset (frames = named parts)', params: idParam } }, async (req) => finalizeKit(requireUser(req).id, req.params.id));
 
   r.get('/api/v1/ui-kits/:id/export', {
-    schema: { tags: ['ui-kits'], summary: 'Export: json (PNG + manifest + one PNG per part), godot (StyleBoxTexture per part + Theme), unity (sprite borders)', params: idParam, querystring: z.object({ format: z.enum(['json', 'godot', 'unity']).default('json') }) },
+    schema: { tags: ['ui-kits'], summary: 'Export: json (PNG + manifest + one PNG per part), godot (StyleBoxTexture per part + Theme), unity (sprite borders), gamemaker (one sprite per part, button states as frames, Nine Slice guides)', params: idParam, querystring: z.object({ format: z.enum(['json', 'godot', 'unity', 'gamemaker']).default('json') }) },
   }, async (req, reply) => {
     const out = await exportKit(requireUser(req).id, req.params.id, req.query.format);
     reply.header('Content-Type', 'application/zip').header('Content-Disposition', `attachment; filename="${out.filename}"`);

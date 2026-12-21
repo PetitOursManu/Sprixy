@@ -18,6 +18,7 @@ import { aiRoutes } from './routes/ai.js';
 import { accountRoutes } from './routes/account.js';
 import { exportRoutes } from './routes/exports.js';
 import { mcpRoutes } from './mcp.js';
+import { uploadRoutes } from './routes/uploads.js';
 import { tilesetRoutes } from './routes/tilesets.js';
 import { adminRoutes } from './routes/admin.js';
 import { catalogRoutes } from './routes/catalog.js';
@@ -92,6 +93,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await app.register(seriesRoutes);
   await app.register(presetRoutes);
   await app.register(uikitRoutes);
+  await app.register(uploadRoutes);
   await app.register(accountRoutes);
   await app.register(exportRoutes);
   await app.register(tilesetRoutes);

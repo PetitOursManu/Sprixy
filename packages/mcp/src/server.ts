@@ -6,6 +6,8 @@ export interface SprixyMcpOptions {
   /** Allow tools to write exported files to the local disk (stdio mode only). */
   allowFileWrite?: boolean;
   writeFile?: (path: string, data: Uint8Array) => Promise<string>;
+  /** Read a local file (stdio mode only): lets tools take `path` for images on the user's disk. */
+  readFile?: (path: string) => Promise<Uint8Array>;
   version?: string;
 }
 
@@ -401,13 +403,58 @@ export function createSprixyMcpServer(client: SprixyClient, opts: SprixyMcpOptio
     inputSchema: { assetId: z.string(), name: z.string().optional(), tags: z.array(z.string()).optional(), favorite: z.boolean().optional() },
   }, guard(async ({ assetId, ...patch }) => ({ content: [json(await client.updateAsset(assetId, patch))] })));
 
+  const NO_LOCAL_FILES = 'This Sprixy MCP server runs remotely and cannot read your disk. Call sprixy_create_upload_link, then run the curl (or PowerShell) command it returns with the local file.';
+
   server.registerTool('sprixy_import_image', {
     title: 'Import image',
-    description: 'Import an image from an https URL or data URI, optionally converting it to pixel art with a pipeline, e.g. [{"op":"pixelize","width":64,"height":64},{"op":"applyPalette","presetId":"db32"}].',
-    inputSchema: { projectId: z.string(), image: z.string(), name: z.string().optional(), kind: z.string().optional(), pipeline: z.array(stepSchema).optional() },
-  }, guard(async (a) => {
-    const asset = await client.importImage(a);
+    description: 'Import an image from an https URL, a data URI or (local stdio server only) a file path, optionally converting it to pixel art with a pipeline, e.g. [{"op":"pixelize","width":64,"height":64},{"op":"applyPalette","presetId":"db32"}]. With a remote server, use sprixy_create_upload_link for local files.',
+    inputSchema: {
+      projectId: z.string(), image: z.string().optional().describe('https URL or data:image/... URI'), path: z.string().optional().describe('Local file (stdio server only)'),
+      name: z.string().optional(), kind: z.string().optional(), pipeline: z.array(stepSchema).optional(),
+    },
+  }, guard(async ({ path, image, ...a }) => {
+    let asset: Asset;
+    if (path) {
+      if (!opts.readFile) return { isError: true, content: [text(NO_LOCAL_FILES)] };
+      const data = await opts.readFile(path);
+      const link = await client.createUpload({ projectId: a.projectId, name: a.name ?? path.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, ''), kind: a.kind, pipeline: a.pipeline });
+      asset = await client.sendUpload(link.path, data);
+    } else if (image) {
+      asset = await client.importImage({ ...a, image });
+    } else {
+      return { isError: true, content: [text('Give image (https URL or data URI) or path (local file).')] };
+    }
     return { content: [json(asset), ...(await previews([asset], 1))] };
+  }));
+
+  server.registerTool('sprixy_create_upload_link', {
+    title: 'Create an upload link (local files to a remote Sprixy)',
+    description: 'One-time link (15 minutes) to send a local image to Sprixy with curl, without the API token: { projectId } creates an asset; { assetId } replaces its pixels (re-import a retouch made in Aseprite, LibreSprite…; same size when it has frames, which are kept), or adds it as a variant with asNew. Run the returned command from a shell on the machine that has the file; it prints the asset JSON.',
+    inputSchema: {
+      projectId: z.string().optional(), assetId: z.string().optional(), name: z.string().optional(), kind: z.string().optional(),
+      pipeline: z.array(stepSchema).optional(), asNew: z.boolean().optional().describe('With assetId: keep the original and save the retouch as a variant'),
+    },
+  }, guard(async (a) => {
+    const link = await client.createUpload(a);
+    return { content: [json({ url: link.url, method: 'PUT', expiresAt: new Date(link.expiresAt).toISOString(), curl: link.curl, powershell: link.powershell, note: 'Replace <file> with the local path. One use; create a new link if it fails or expires.' })] };
+  }));
+
+  server.registerTool('sprixy_replace_asset_image', {
+    title: 'Replace asset pixels (re-import a retouch)',
+    description: 'Replace the pixels of an asset with a retouched image: path (local stdio server only) or a PNG data URI. Frames are kept, so the image must have the same size when the asset has frames. asNew keeps the original and saves a variant. With a remote server, use sprixy_create_upload_link with assetId.',
+    inputSchema: { assetId: z.string(), path: z.string().optional(), image: z.string().optional().describe('data:image/png;base64,...'), asNew: z.boolean().optional(), name: z.string().optional() },
+  }, guard(async ({ assetId, path, image, asNew, name }) => {
+    let asset: Asset;
+    if (path) {
+      if (!opts.readFile) return { isError: true, content: [text(NO_LOCAL_FILES.replace('sprixy_create_upload_link', 'sprixy_create_upload_link with assetId'))] };
+      const link = await client.createUpload({ assetId, asNew, name });
+      asset = await client.sendUpload(link.path, await opts.readFile(path));
+    } else if (image) {
+      asset = await client.replaceAssetImage(assetId, image, { saveAsNew: asNew, name });
+    } else {
+      return { isError: true, content: [text('Give path (local file) or image (PNG data URI).')] };
+    }
+    return { content: [json({ id: asset.id, name: asset.name, width: asset.width, height: asset.height, frames: asset.frames?.length ?? 0 }), ...(await previews([asset], 1))] };
   }));
 
   // ── Free processing ──
@@ -521,8 +568,8 @@ export function createSprixyMcpServer(client: SprixyClient, opts: SprixyMcpOptio
 
   server.registerTool('sprixy_ui_kit_export', {
     title: 'Export a UI kit',
-    description: 'Export a UI kit as json (sheet PNG + manifest + one PNG per part), godot (a StyleBoxTexture per part with its 9-slice margins + a Theme for button states and panels) or unity (sheet .meta with sprite borders). In local (stdio) mode pass outputDir to write the ZIP to disk.',
-    inputSchema: { kitId: z.string(), format: z.enum(['json', 'godot', 'unity']), outputDir: z.string().optional() },
+    description: 'Export a UI kit as json (sheet PNG + manifest + one PNG per part), godot (a StyleBoxTexture per part with its 9-slice margins + a Theme for button states and panels) unity (sheet .meta with sprite borders) or gamemaker (one sprite per part, button states as frames, Nine Slice guides). In local (stdio) mode pass outputDir to write the ZIP to disk.',
+    inputSchema: { kitId: z.string(), format: z.enum(['json', 'godot', 'unity', 'gamemaker']), outputDir: z.string().optional() },
   }, guard(async ({ kitId, format, outputDir }) => {
     const f = await client.download(`/api/v1/ui-kits/${encodeURIComponent(kitId)}/export?format=${format}`);
     const filename = f.filename ?? `${kitId}_${format}.zip`;
@@ -536,9 +583,9 @@ export function createSprixyMcpServer(client: SprixyClient, opts: SprixyMcpOptio
   // ── Export ──
   server.registerTool('sprixy_export_asset', {
     title: 'Export asset',
-    description: 'Export an asset as png | gif | webp | spritesheet | json | zip | godot | unity | phaser | aseprite (layers kept when edited in Sprixy). In local (stdio) mode, pass outputDir to write the file to disk; otherwise the file is returned as an embedded resource.',
+    description: 'Export an asset as png | gif | webp | spritesheet | json | zip | godot | unity | phaser | aseprite (layers kept when edited in Sprixy) | gamemaker (strip image _stripN.png, tile set with an empty first cell). In local (stdio) mode, pass outputDir to write the file to disk; otherwise the file is returned as an embedded resource.',
     inputSchema: {
-      assetId: z.string(), format: z.enum(['png', 'gif', 'webp', 'spritesheet', 'json', 'zip', 'godot', 'unity', 'phaser', 'aseprite']),
+      assetId: z.string(), format: z.enum(['png', 'gif', 'webp', 'spritesheet', 'json', 'zip', 'godot', 'unity', 'phaser', 'aseprite', 'gamemaker']),
       scale: z.number().int().min(1).max(32).optional(), fps: z.number().int().optional(), outputDir: z.string().optional(),
     },
   }, guard(async ({ assetId, format, scale, fps, outputDir }) => {
