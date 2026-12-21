@@ -48,7 +48,9 @@ directly to disk (`outputDir`); set `SPRIXY_MCP_ALLOW_WRITE=false` to disable th
 | `sprixy_list_loras` | free | Presets, imported and trained LoRAs |
 | `sprixy_search_provider_models` | free | Search a provider's catalog (fal.ai: every endpoint; Replicate: public models) |
 | `sprixy_add_model` / `sprixy_configure_model` / `sprixy_list_added_models` / `sprixy_remove_model` | free | Add any model by its id; Sprixy maps its parameters, you confirm ambiguous points |
-| `sprixy_generate_asset` | paid | Generate assets following the art direction (returns previews) |
+| `sprixy_generate_asset` | paid | Generate assets following the art direction (returns previews); `character` settings (height, camera angle, proportions) and `presetId` |
+| `sprixy_list_presets` / `sprixy_save_preset` | free | Generation presets of a project |
+| `sprixy_run_preset` | paid | Start a job from a preset (`estimateOnly: true` to price it) |
 | `sprixy_create_variant` | paid | AI variants of an asset (palette locked) |
 | `sprixy_generate_directions` | paid | 4/8-direction character views + sheet |
 | `sprixy_animate_asset` | paid | Animation via video model, sprite-sheet method, full 4-direction character sheet (walk / attack / hurt), or frames from a pixel-art animation model (Pixel Engine; `endAssetId` for in-betweens) |

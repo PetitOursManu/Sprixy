@@ -69,6 +69,8 @@ if (job.status === 'succeeded') {
 | `inpaint` | `assetId`, `prompt`, `rect` `{x,y,w,h}` | `image` (PNG data URI of unsaved pixels), `modelId`, `lockPalette`, `seed` — pixels outside `rect` are never modified |
 | `train` | `name`, `datasetId` | `modelId` (trainer), `steps`, `learningRate`, `triggerWord`, `trainingType`, `projectId` |
 
+`generate` also takes **`character`** for `kind: "character"`: `{ height?: 8–256 px or null, cameraAngle?: overhead|high|three-quarter|low, proportions?: chibi|stylized|realistic, perspective? }`, on top of the project's `artDirection.character` defaults. The character is drawn exactly `height` pixels tall; without an explicit `width`/`height` the canvas grows to the next multiple of 8 above `height + 2`.
+
 Every task also accepts **`maxCostUsd`**, the most you accept to pay for the job. A job estimated above it is refused
 (`402 BUDGET_EXCEEDED`). When the price is unknown — `POST /api/v1/generations/estimate` then answers
 `needsCostCap: true` — the job is refused with `409 COST_UNKNOWN` unless you pass `maxCostUsd`: that ceiling counts
@@ -95,6 +97,15 @@ Added models are used like any other with `modelId: "fal:custom/<endpoint>"` (UR
 | `GET` / `PUT /api/v1/admin/comfyui` | Admin: server URL (`baseUrl`, `null` to disconnect) and optional `authHeader`; checked with `GET /system_stats` before saving |
 | `POST /api/v1/admin/comfyui/workflows` | Admin: import `{ name, description, capability: txt2img\|edit\|img2img\|removeBg, workflow (API format), io: { prompt?, negativePrompt?, image?, seed?, width?, height?, strength?, batch?: {node, field}, output: "<node id>" } }`; `422 INVALID_WORKFLOW` lists the problems |
 | `GET` / `PUT` / `DELETE /api/v1/admin/comfyui/workflows/:id` | Admin: read (with the JSON), replace, delete |
+
+## Generation presets {#generation-presets}
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/v1/projects/:id/presets` | Presets of a project |
+| `POST /api/v1/projects/:id/presets` | `{ name, description?, task: generate\|variant\|directions\|animate, spec }`: the settings are validated against the job schema; per-run fields (`assetId`, `seed`, `maxCostUsd`…) are not stored |
+| `GET` / `PUT` / `DELETE /api/v1/presets/:id` | Read, replace, delete |
+| `POST /api/v1/presets/:id/estimate` · `POST /api/v1/presets/:id/run` | Estimate or start the job; the body holds the per-run fields (`prompt`, `assetId`, `count`, `maxCostUsd`…), which win over the preset |
 
 ## Animation series {#animation-series}
 

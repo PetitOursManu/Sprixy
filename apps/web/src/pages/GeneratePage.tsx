@@ -8,6 +8,8 @@ import { ModelPicker } from '../components/ModelPicker';
 import { AssetPicker } from '../components/AssetPicker';
 import { JobCard } from '../components/JobCard';
 import { useStartJob } from '../components/CostGuard';
+import { CharacterSettings, type CharacterSettingsValue } from '../components/CharacterSettings';
+import { PresetBar } from '../components/PresetBar';
 
 const KINDS = [
   { kind: 'character', label: 'Character', icon: 'compass' },
@@ -59,6 +61,10 @@ export function GeneratePage() {
   const [outline, setOutline] = useState(false);
   const [showPrompt, setShowPrompt] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [character, setCharacter] = useState<CharacterSettingsValue | undefined>();
+  const [perspective, setPerspective] = useState<string | undefined>();
+  const activeCharacter: CharacterSettingsValue = character ?? ad?.character ?? { height: null, cameraAngle: 'three-quarter', proportions: 'stylized' };
+  const activePerspective = perspective ?? ad?.perspective ?? 'side';
 
   const models = useModels();
   const loras = useLoras(projectId);
@@ -68,6 +74,9 @@ export function GeneratePage() {
   }, [modelId, ad, models.data]);
 
   const defaultSize = ad ? (kind === 'icon' ? ad.iconSize : kind === 'environment' ? ad.sceneSize : kind === 'tileset' ? { width: ad.tileSize * 8, height: ad.tileSize * 8 } : kind === 'texture' ? { width: ad.tileSize * 2, height: ad.tileSize * 2 } : kind === 'ui' ? { width: ad.spriteSize.width * 2, height: ad.spriteSize.height } : ad.spriteSize) : { width: 32, height: 32 };
+  // A guided character height grows the canvas to the next multiple of 8 above height + 2 (same rule as the server).
+  const charHeight = kind === 'character' ? (character ?? ad?.character)?.height ?? null : null;
+  const sizeShown = charHeight ? { width: Math.max(defaultSize.width, Math.ceil((charHeight + 2) / 8) * 8), height: Math.max(defaultSize.height, Math.ceil((charHeight + 2) / 8) * 8) } : defaultSize;
   const activeRefs = refs ?? ad?.referenceAssetIds ?? [];
   const activeLoras = loraSel ?? ad?.loras ?? [];
 
@@ -77,7 +86,29 @@ export function GeneratePage() {
     task: 'generate', projectId, kind, prompt: prompt.trim() || IDEAS[kind][0], name: name || undefined, count, modelId,
     width, height, referenceAssetIds: refs, loras: loraSel, seed: seed ? Number(seed) : undefined,
     postprocess: { removeBackground: TRANSPARENT[kind] ? bg : 'none', pixelize, palette, maxColors, dither: dither || undefined, outline },
-  }), [projectId, kind, prompt, name, count, modelId, width, height, refs, loraSel, seed, bg, pixelize, palette, maxColors, dither, outline]);
+    ...(kind === 'character' && (character || perspective) ? { character: { ...activeCharacter, ...(perspective ? { perspective } : {}) } } : {}),
+  }), [projectId, kind, prompt, name, count, modelId, width, height, refs, loraSel, seed, bg, pixelize, palette, maxColors, dither, outline, character, perspective, activeCharacter]);
+
+  /** Fill the form from a saved preset (per-run fields such as the prompt are kept). */
+  const applyPreset = (s: Record<string, unknown>) => {
+    if (typeof s.kind === 'string') setKind(s.kind as Kind);
+    setCount(typeof s.count === 'number' ? s.count : 2);
+    setModelId(typeof s.modelId === 'string' ? s.modelId : undefined);
+    setTimeout(() => { setWidth(typeof s.width === 'number' ? s.width : undefined); setHeight(typeof s.height === 'number' ? s.height : undefined); }, 0);
+    setRefs(Array.isArray(s.referenceAssetIds) ? (s.referenceAssetIds as string[]) : undefined);
+    setLoraSel(Array.isArray(s.loras) ? (s.loras as { loraId: string; scale: number }[]) : undefined);
+    const pp = (s.postprocess ?? {}) as Record<string, unknown>;
+    setBg((pp.removeBackground as 'flood' | 'ai' | 'none') ?? 'flood');
+    setPixelize(pp.pixelize !== false);
+    setPalette((pp.palette as 'project' | 'auto' | 'none') ?? 'project');
+    setMaxColors(typeof pp.maxColors === 'number' ? pp.maxColors : undefined);
+    setDither((pp.dither as Dither) ?? '');
+    setOutline(pp.outline === true);
+    const c = s.character as (Partial<CharacterSettingsValue> & { perspective?: string }) | undefined;
+    setCharacter(c ? { ...activeCharacter, ...c } : undefined);
+    setPerspective(c?.perspective);
+  };
+  const presetSpec = (() => { const { task: _t, projectId: _p, prompt: _pr, name: _n, seed: _s, ...rest } = spec; return rest; })();
   const dspec = useDebounced(spec, 450);
 
   const estimate = useQuery({
@@ -111,12 +142,13 @@ export function GeneratePage() {
     <div className="page">
       <div className="page-head">
         <div><h2 style={{ fontSize: 21 }}>Generate assets</h2><p>Bring an idea to life, pixel by pixel.</p></div>
-        <span className="row small muted"><span className="led" style={{ background: 'var(--accent)' }} /> Project art direction is active · native {width ?? defaultSize.width}×{height ?? defaultSize.height}px</span>
+        <span className="row small muted"><span className="led" style={{ background: 'var(--accent)' }} /> Project art direction is active · native {width ?? sizeShown.width}×{height ?? sizeShown.height}px</span>
       </div>
       <div className="split left">
         <section className="panel" style={{ alignSelf: 'start' }}>
           <div className="panel-head"><div><h2>Generation settings</h2><div className="sub">Set up your next batch</div></div><span className="tag">01 / INPUT</span></div>
           <div className="panel-body" style={{ gap: 18 }}>
+              {projectId && <PresetBar projectId={projectId} task="generate" spec={presetSpec} onLoad={applyPreset} />}
               <span className="label">Asset kind</span>
               <div className="kind-pick" style={{ marginTop: -10 }}>
                 {KINDS.map((k) => (
@@ -137,9 +169,20 @@ export function GeneratePage() {
                 <Field label="Images">
                   <Segmented value={String(count)} options={[1, 2, 3, 4].map((n) => ({ value: String(n), label: n }))} onChange={(v) => setCount(Number(v))} />
                 </Field>
-                <Field label="Width"><input className="input mono" type="number" min={4} max={1024} value={width ?? defaultSize.width} onChange={(e) => setWidth(Number(e.target.value) || undefined)} /></Field>
-                <Field label="Height"><input className="input mono" type="number" min={4} max={1024} value={height ?? defaultSize.height} onChange={(e) => setHeight(Number(e.target.value) || undefined)} /></Field>
+                <Field label="Width"><input className="input mono" type="number" min={4} max={1024} value={width ?? sizeShown.width} onChange={(e) => setWidth(Number(e.target.value) || undefined)} /></Field>
+                <Field label="Height"><input className="input mono" type="number" min={4} max={1024} value={height ?? sizeShown.height} onChange={(e) => setHeight(Number(e.target.value) || undefined)} /></Field>
               </div>
+              {kind === 'character' && (
+                <>
+                  <div className="sep" />
+                  <div className="row between"><span className="label">Character</span>
+                    <select className="select" style={{ width: 'auto' }} value={activePerspective} onChange={(e) => setPerspective(e.target.value)} aria-label="Perspective">
+                      <option value="side">Side view</option><option value="top-down">Top-down</option><option value="three-quarter">3/4 view</option><option value="isometric">Isometric</option><option value="front">Front view</option>
+                    </select>
+                  </div>
+                  <CharacterSettings perspective={activePerspective} value={activeCharacter} onChange={setCharacter} />
+                </>
+              )}
               <div className="sep" />
               <Field label="Model"><ModelPicker capability="txt2img" alsoCapability="edit" value={modelId} onChange={setModelId} /></Field>
               <Field label={`LoRAs ${effectiveModel?.loraFamily ? `· compatible family: ${effectiveModel.loraFamily}` : '· this model does not support LoRAs'}`}>

@@ -2,7 +2,7 @@
 title: Serveur MCP
 description: Laissez Claude Code ou n'importe quel client MCP créer, générer, retoucher, animer et exporter des assets.
 audience: [dev]
-source_hash: 1bdc23455f66
+source_hash: e32ccffa4644
 ---
 
 Sprixy fournit un serveur [Model Context Protocol](https://modelcontextprotocol.io) officiel pour que des agents d'IA
@@ -51,7 +51,9 @@ En mode stdio, `sprixy_export_asset` peut écrire des fichiers directement sur l
 | `sprixy_list_loras` | gratuit | LoRA préréglées, importées et entraînées |
 | `sprixy_search_provider_models` | gratuit | Chercher dans le catalogue d'un fournisseur (fal.ai : tous les endpoints ; Replicate : modèles publics) |
 | `sprixy_add_model` / `sprixy_configure_model` / `sprixy_list_added_models` / `sprixy_remove_model` | gratuit | Ajouter n'importe quel modèle par son identifiant ; Sprixy fait correspondre ses paramètres, vous confirmez les points ambigus |
-| `sprixy_generate_asset` | payant | Générer des assets selon la direction artistique (renvoie des aperçus) |
+| `sprixy_generate_asset` | payant | Générer des assets selon la direction artistique (renvoie des aperçus) ; réglages `character` (hauteur, angle de caméra, proportions) et `presetId` |
+| `sprixy_list_presets` / `sprixy_save_preset` | gratuit | Préréglages de génération d'un projet |
+| `sprixy_run_preset` | payant | Lancer une tâche depuis un préréglage (`estimateOnly: true` pour l'estimer) |
 | `sprixy_create_variant` | payant | Variantes IA d'un asset (palette verrouillée) |
 | `sprixy_generate_directions` | payant | Vues du personnage en 4/8 directions + planche |
 | `sprixy_animate_asset` | payant | Animation par modèle vidéo, méthode planche de sprites, fiche personnage complète en 4 directions (marche / attaque / dégâts), ou images renvoyées par un modèle d'animation de pixel art (Pixel Engine ; `endAssetId` pour les images intermédiaires) |

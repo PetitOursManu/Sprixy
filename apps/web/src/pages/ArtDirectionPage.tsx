@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { CharacterSettings } from '../components/CharacterSettings';
 import { useParams } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { extractPalette, paletteToHex } from '@sprixy/core';
@@ -194,6 +195,9 @@ export function ArtDirectionPage() {
                 <Field label="Outline style">{sel('outline')}</Field>
                 <Field label="Dithering (post-process)">{sel('dither')}</Field>
               </div>
+              <div className="sep" />
+              <span className="label">Characters</span>
+              <CharacterSettings perspective={ad.perspective} value={ad.character ?? { height: null, cameraAngle: 'three-quarter', proportions: 'stylized' }} onChange={(character) => set({ character })} />
               <Field label="Style notes" hint="Free text appended to every prompt, e.g. 'inspired by 16-bit SNES RPGs, warm earthy tones'.">
                 <textarea className="textarea" value={ad.styleNotes} onChange={(e) => set({ styleNotes: e.target.value })} />
               </Field>
