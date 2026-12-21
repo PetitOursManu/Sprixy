@@ -333,6 +333,7 @@ export function falAdapter(pollMs = 1500): ProviderAdapter {
     website: 'https://fal.ai',
     keyHelpUrl: 'https://fal.ai/dashboard/keys',
     description: 'Image (Z-Image Turbo, FLUX.2 klein), video (Wan), background removal (BiRefNet) and LoRA training. Prices are refreshed from fal’s pricing API.',
+    modelIdExample: 'fal-ai/nano-banana/edit',
     billingKeyHelp: 'fal.ai only shows the balance to ADMIN-scope keys. Create an ADMIN key in your fal.ai dashboard (Keys → scope ADMIN) and paste it here: Sprixy uses it only to read your balance, never to run jobs.',
 
     async validateKey(key) {

@@ -212,4 +212,24 @@ export const MIGRATIONS: string[] = [
     PRIMARY KEY (user_id, provider)
   );
   `,
+  /* 9 — provider-specific data of added models (Replicate version…), instance settings (ComfyUI URL) and ComfyUI workflows */ `
+  ALTER TABLE custom_models ADD COLUMN extra_json TEXT;
+  CREATE TABLE instance_settings (
+    key TEXT PRIMARY KEY,
+    value_json TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    updated_by TEXT
+  );
+  CREATE TABLE comfy_workflows (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    capability TEXT NOT NULL,
+    workflow_json TEXT NOT NULL,
+    io_json TEXT NOT NULL,
+    created_by TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  `,
 ];

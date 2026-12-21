@@ -4,7 +4,7 @@ import type { ParamMapping, SchemaSet } from './schemaMapping.js';
  * Every AI provider Sprixy can call. The single source of truth: API enums, the registry (which must have one adapter
  * per id, checked by the compiler) and the web UI (which reads `GET /api/v1/providers`) all derive from this list.
  */
-export const PROVIDER_IDS = ['fal', 'openrouter', 'pixelengine'] as const;
+export const PROVIDER_IDS = ['fal', 'openrouter', 'pixelengine', 'replicate', 'comfyui'] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 
 export function isProviderId(v: string): v is ProviderId {
@@ -86,6 +86,8 @@ export interface CustomModelSpec {
   /** Row id in `custom_models`. */
   rowId: string;
   mapping: ParamMapping;
+  /** Provider-specific data kept with the model (e.g. the Replicate version id). */
+  extra?: Record<string, unknown>;
   /** Unit price as the provider reports it (unit kept verbatim, e.g. "megapixels", "images", "seconds"). */
   price: { unit: string; usd: number; currency: string } | null;
 }
@@ -101,6 +103,8 @@ export interface RemoteModel {
 }
 
 export interface RemoteModelDetail extends RemoteModel {
+  /** Provider-specific data to keep with the added model. */
+  extra?: Record<string, unknown>;
   kind: string | null;
   tags: string[];
   schemas: SchemaSet | null;
@@ -127,7 +131,8 @@ export type TaskRequest =
 
 export interface TaskResult {
   images: { url?: string; data?: Buffer }[];
-  video?: { url: string };
+  /** A video, as a URL or already downloaded (providers whose links expire or need the key). */
+  video?: { url?: string; data?: Buffer };
   /** Frames returned as a horizontal sprite sheet (frame-based animation models). */
   sheet?: { url?: string; data?: Buffer; frameWidth: number; frameHeight: number; frameCount: number };
   /** Credits charged, for providers billing in credits (converted with the user's rate). */
@@ -191,8 +196,15 @@ export interface ProviderAdapter {
   description: string;
   /** Format hint for the key field, e.g. "pe_sk_…". */
   keyHint?: string;
+  /** Example of a model id, for providers whose models can be added by id. */
+  modelIdExample?: string;
   /** When the API key itself may not read the balance: how to get a read-only billing key. */
   billingKeyHelp?: string;
+  /**
+   * No per-user key: the administrator configures the provider for the whole instance (e.g. a self-hosted ComfyUI).
+   * `configured()` tells whether it is set up; jobs then run with an empty key.
+   */
+  instance?: { configured(): boolean; help: string };
   /** The provider bills in credits: default dollar value of one credit (each user can change it) and an explanation. */
   credits?: { defaultUsdPerCredit: number; help: string };
   validateKey(key: string): Promise<KeyCheck>;

@@ -728,9 +728,9 @@ export async function planJob(userId: string, spec: JobSpec): Promise<Plan> {
         estimate: await sumEstimates(userId, calls),
         async execute(ctx) {
           const res = await ctx.call(model, req);
-          if (!res.video?.url) throw new Error('The video model returned no video');
+          if (!res.video?.url && !res.video?.data) throw new Error('The video model returned no video');
           ctx.progress('Downloading video & extracting frames…');
-          const video = await fetchBinary(res.video.url, { signal: ctx.signal });
+          const video = res.video.data ?? await fetchBinary(res.video.url!, { signal: ctx.signal });
           const raw = await extractFrames(video, spec.frames, { sampleFps: 16, signal: ctx.signal, skipStart: 1 });
           ctx.progress('Pixelizing frames…');
           let frames = raw.map((f) => paletteFix(pixelize(cutKey(f, 18), { width: padW, height: padH })));
@@ -743,7 +743,7 @@ export async function planJob(userId: string, spec: JobSpec): Promise<Plan> {
             userId, projectId: base.project_id, kind: 'animation', name: `${base.name} · ${spec.action}`.slice(0, 120), image: sheet.image, parentId: base.id, generationId: ctx.genId,
             frames: sheet.frames, meta: { fps: spec.fps, action: spec.action, method: 'video', modelId: model.id, palette: sourcePalette }, tags: ['animation'],
           });
-          return { assets: [asset], extra: { videoUrl: res.video.url } };
+          return { assets: [asset], extra: { videoUrl: res.video.url ?? null } };
         },
       };
     }

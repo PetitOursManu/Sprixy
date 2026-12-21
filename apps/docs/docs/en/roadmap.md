@@ -47,7 +47,6 @@ animation method (4 directions × walk / attack / hurt) through a community spri
 ## Next
 - Publish `@sprixy/mcp`, `@sprixy/client` and `@sprixy/core` to npm.
 - Real-run validation of LoRA training on fal.ai.
-- More providers (Replicate, Together, self-hosted ComfyUI endpoint) through the `ProviderAdapter` interface.
 - Skeleton / keypoint-driven animation; blob-47, isometric and hex tiles; normal maps.
 - Team workspaces and shared projects.
 - Aseprite `.aseprite` import.

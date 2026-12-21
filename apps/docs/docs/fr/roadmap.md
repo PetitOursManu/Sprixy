@@ -1,7 +1,7 @@
 ---
 title: Feuille de route
 description: Ce qui est fait, phase par phase, et ce qui vient ensuite.
-source_hash: 20aa05f216cd
+source_hash: d4efe838c97f
 ---
 
 Sprixy est organisé en phases fonctionnelles. Chaque phase livre des fonctionnalités qui marchent (pas de boutons
@@ -55,7 +55,6 @@ une LoRA communautaire de planche de sprites.
 ## Ensuite
 - Publier `@sprixy/mcp`, `@sprixy/client` et `@sprixy/core` sur npm.
 - Valider sur des essais réels l'entraînement de LoRA sur fal.ai.
-- D'autres fournisseurs (Replicate, Together, endpoint ComfyUI auto-hébergé) via l'interface `ProviderAdapter`.
 - Animation pilotée par squelette / points clés ; tuiles blob-47, isométriques et hexagonales ; normal maps.
 - Espaces de travail d'équipe et projets partagés.
 - Import des fichiers Aseprite `.aseprite`.

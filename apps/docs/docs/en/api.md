@@ -84,7 +84,17 @@ against your budgets and becomes the recorded cost if the provider reports none 
 | `PATCH /api/v1/models/custom/:id` | `{ name?, choices?: { image?, capability? }, refresh? }`: rename, answer the choices, or read schema and price again |
 | `DELETE /api/v1/models/custom/:id` | Remove it (assets made with it are kept) |
 
-Added models are used like any other with `modelId: "fal:custom/<endpoint>"` (URL-encode it in a path).
+Added models are used like any other with `modelId: "fal:custom/<endpoint>"` (URL-encode it in a path), or
+`replicate:custom/<owner>/<name>` for Replicate.
+
+## Self-hosted ComfyUI {#comfyui}
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/v1/comfyui/workflows` | Workflows available as models (`comfyui:<id>`), for every account |
+| `GET` / `PUT /api/v1/admin/comfyui` | Admin: server URL (`baseUrl`, `null` to disconnect) and optional `authHeader`; checked with `GET /system_stats` before saving |
+| `POST /api/v1/admin/comfyui/workflows` | Admin: import `{ name, description, capability: txt2img\|edit\|img2img\|removeBg, workflow (API format), io: { prompt?, negativePrompt?, image?, seed?, width?, height?, strength?, batch?: {node, field}, output: "<node id>" } }`; `422 INVALID_WORKFLOW` lists the problems |
+| `GET` / `PUT` / `DELETE /api/v1/admin/comfyui/workflows/:id` | Admin: read (with the JSON), replace, delete |
 
 ## Webhooks
 

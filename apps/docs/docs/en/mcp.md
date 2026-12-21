@@ -46,7 +46,7 @@ directly to disk (`outputDir`); set `SPRIXY_MCP_ALLOW_WRITE=false` to disable th
 | `sprixy_get_usage` | free | Spending and budgets |
 | `sprixy_get_capabilities` | free | Processing ops, palettes, kinds, export formats |
 | `sprixy_list_loras` | free | Presets, imported and trained LoRAs |
-| `sprixy_search_provider_models` | free | Search a provider's catalog (fal.ai: every endpoint) |
+| `sprixy_search_provider_models` | free | Search a provider's catalog (fal.ai: every endpoint; Replicate: public models) |
 | `sprixy_add_model` / `sprixy_configure_model` / `sprixy_list_added_models` / `sprixy_remove_model` | free | Add any model by its id; Sprixy maps its parameters, you confirm ambiguous points |
 | `sprixy_generate_asset` | paid | Generate assets following the art direction (returns previews) |
 | `sprixy_create_variant` | paid | AI variants of an asset (palette locked) |

@@ -2,7 +2,7 @@
 title: Guide d'utilisation
 description: Projets, direction artistique, génération, bibliothèque, édition, animation, autotiles et exports.
 audience: [user]
-source_hash: 4a6b7bde7306
+source_hash: 376f1e0f2594
 ---
 
 ## Projets et direction artistique
@@ -31,8 +31,10 @@ post-traitement gratuites. L'estimation se met à jour pendant la saisie ; **Ctr
 résultats apparaissent à droite au fur et à mesure. Quand le prix d'un modèle est inconnu, Sprixy demande le maximum
 que vous acceptez de payer avant de lancer la tâche ; ce montant compte dans vos budgets.
 
-**Models** (barre latérale) ajoute n'importe quel modèle du catalogue de fal.ai : cherchez-le ou collez son
-identifiant, et Sprixy lit son schéma pour savoir ce qu'il sait faire. Voir [Fournisseurs](providers.md#any-fal-ai-model).
+**Models** (barre latérale) ajoute n'importe quel modèle du catalogue de fal.ai ou de Replicate : cherchez-le ou
+collez son identifiant, et Sprixy lit son schéma pour savoir ce qu'il sait faire. Voir
+[Fournisseurs](providers.md#any-fal-ai-model). Les workflows d'un ComfyUI auto-hébergé, importés par un administrateur,
+apparaissent aussi comme modèles.
 
 ![L'écran Generate](../assets/generate.jpg)
 

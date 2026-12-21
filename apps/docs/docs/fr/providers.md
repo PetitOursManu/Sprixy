@@ -1,8 +1,8 @@
 ---
 title: Fournisseurs, modèles et tarifs
-description: Clés fal.ai, OpenRouter et Pixel Engine, catalogue des modèles, comparaisons sur essais réels, LoRA et solde dans la barre du haut.
+description: fal.ai, OpenRouter, Pixel Engine, Replicate et ComfyUI auto-hébergé, catalogue des modèles, comparaisons sur essais réels, LoRA et solde dans la barre du haut.
 audience: [admin]
-source_hash: e4042c4d3855
+source_hash: 464ce52ba534
 ---
 
 Sprixy fonctionne en **BYOK** : chaque utilisateur enregistre ses propres clés de fournisseur (Settings → Provider
@@ -131,6 +131,47 @@ intermédiaires. `pe_image_v1` reçoit directement la taille cible au lieu d'une
 
 Pas encore utilisés : `/animate-batch` (prévu pour les séries d'animations), `/pixelate` (le moteur de Sprixy le fait
 gratuitement) et `/enhance-prompt`.
+
+## Replicate {#replicate}
+
+Collez un jeton d'API Replicate dans **Settings → Provider keys** (vérifié avec `GET /v1/hardware`). Ajoutez ensuite
+n'importe quel modèle public par son `owner/name` sur la page **Models** (la recherche utilise `GET /v1/search` de
+Replicate). Sprixy lit le schéma de la dernière version (`openapi_schema.components.schemas.Input` et `Output`) et fait
+correspondre les paramètres exactement comme pour un modèle fal.ai ajouté (voir [plus haut](#any-fal-ai-model)) ; les
+modèles Replicate ajoutés ont l'identifiant `replicate:custom/<owner>/<name>`.
+
+- Les modèles de la communauté s'exécutent avec `POST /v1/predictions` et leur version (`owner/name:<id de version>`,
+  relevée quand vous ajoutez ou actualisez le modèle) ; les modèles officiels avec
+  `POST /v1/models/{owner}/{name}/predictions`.
+- Chaque prédiction part avec `Cancel-After: 15m`, est interrogée, et ses fichiers sont téléchargés dès qu'elle réussit
+  (Replicate supprime les sorties des appels d'API au bout d'une heure). Les images d'entrée partent en URI data
+  (1 Mo maximum).
+- **Prix** : Replicate facture le temps de calcul et son API ne publie aucun prix ; chaque exécution demande donc un
+  maximum que vous acceptez de payer (`maxCostUsd`), enregistré comme coût. Consultez votre tableau de bord Replicate
+  pour le montant réel.
+
+## ComfyUI (auto-hébergé) {#comfyui}
+
+Un administrateur relie un serveur ComfyUI dans **Settings → ComfyUI** (l'adresse est vérifiée avec
+`GET /system_stats` ; un en-tête `Authorization` facultatif pour un proxy inverse protégé est stocké chiffré). Seuls
+les administrateurs peuvent régler l'adresse ; les redirections ne sont jamais suivies.
+
+Chaque workflow est importé au **format API** de ComfyUI (Workflow → Export (API)) avec sa tâche (texte vers image,
+édition, image vers image, suppression du fond) et une déclaration des champs de nœuds qui reçoivent le prompt, le
+prompt négatif, l'image d'entrée (un nœud `LoadImage`), la graine, la largeur, la hauteur, la force et le nombre
+d'images par exécution, ainsi que du nœud qui enregistre le résultat (`SaveImage`). Sprixy vérifie que chaque nœud et
+chaque champ déclarés existent. Chaque workflow apparaît ensuite comme un modèle (`comfyui:<id>`) pour tous les
+comptes ; les exécutions ne coûtent rien chez un fournisseur.
+
+Une exécution envoie l'image d'entrée (`POST /upload/image`), met le workflow en file (`POST /prompt`), interroge
+`GET /history/{prompt_id}` et télécharge les images du nœud de résultat (`GET /view`). L'annulation retire le prompt de
+la file et l'interrompt (`POST /queue`, `POST /interrupt`).
+
+## Together AI {#together-ai}
+
+Non pris en charge : la documentation de Together indique que son inférence serverless ne propose plus de modèles de
+génération d'images (ils ne sont disponibles que dans des conteneurs dédiés vendus à part). Sprixy l'ajoutera si une
+API d'images serverless documentée revient.
 
 ## Familles de LoRA
 

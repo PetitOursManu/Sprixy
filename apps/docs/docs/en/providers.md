@@ -1,6 +1,6 @@
 ---
 title: Providers, models & pricing
-description: fal.ai, OpenRouter and Pixel Engine keys, the model catalogue, real-run comparisons, LoRAs and the balance in the top bar.
+description: fal.ai, OpenRouter, Pixel Engine, Replicate and self-hosted ComfyUI, the model catalogue, real-run comparisons, LoRAs and the balance in the top bar.
 audience: [admin]
 ---
 
@@ -119,6 +119,42 @@ itself instead of a large picture.
 
 Not used yet: `/animate-batch` (planned for animation series), `/pixelate` (Sprixy's own engine does it for free) and
 `/enhance-prompt`.
+
+## Replicate {#replicate}
+
+Paste a Replicate API token under **Settings → Provider keys** (checked with `GET /v1/hardware`). Then add any public
+model by its `owner/name` on the **Models** page (search uses Replicate's `GET /v1/search`). Sprixy reads the latest
+version's schema (`openapi_schema.components.schemas.Input` and `Output`) and maps the parameters exactly like an added
+fal.ai model (see [above](#any-fal-ai-model)); added Replicate models get the id `replicate:custom/<owner>/<name>`.
+
+- Community models run with `POST /v1/predictions` and their version (`owner/name:<version id>`, captured when you add
+  or refresh the model); official models with `POST /v1/models/{owner}/{name}/predictions`.
+- Every prediction is sent with `Cancel-After: 15m`, polled, and its files are downloaded as soon as it succeeds
+  (Replicate deletes API outputs after an hour). Input images are sent as data URLs (1 MB max).
+- **Price**: Replicate bills compute time and its API publishes no price, so every run needs a maximum you accept to
+  pay (`maxCostUsd`), recorded as its cost. Check your Replicate dashboard for the real amount.
+
+## ComfyUI (self-hosted) {#comfyui}
+
+An administrator connects a ComfyUI server under **Settings → ComfyUI** (the address is checked with
+`GET /system_stats`; an optional `Authorization` header for a protected reverse proxy is stored encrypted). Only
+administrators can set the address; redirects are never followed.
+
+Each workflow is imported in ComfyUI's **API format** (Workflow → Export (API)) with its task (text to image, edit,
+image to image, background removal) and a declaration of which node fields receive the prompt, negative prompt, input
+image (a `LoadImage` node), seed, width, height, strength and images per run, and which node saves the result
+(`SaveImage`). Sprixy checks that every declared node and field exists. Each workflow then appears as a model
+(`comfyui:<id>`) for every account; runs cost nothing at a provider.
+
+A run uploads the input image (`POST /upload/image`), queues the workflow (`POST /prompt`), polls
+`GET /history/{prompt_id}` and downloads the images of the result node (`GET /view`). Canceling removes the prompt from
+the queue and interrupts it (`POST /queue`, `POST /interrupt`).
+
+## Together AI {#together-ai}
+
+Not supported: Together's documentation states that its serverless inference no longer offers image generation models
+(image models are only available in dedicated containers sold separately). Sprixy will add it if a documented
+serverless image API comes back.
 
 ## LoRA families
 

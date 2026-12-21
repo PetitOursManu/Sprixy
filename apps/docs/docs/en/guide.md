@@ -29,8 +29,9 @@ updates as you type; **Ctrl/⌘ + Enter** starts the job. Results appear on the 
 of a model is unknown, Sprixy asks for the most you accept to pay before it starts; that amount counts against your
 budgets.
 
-**Models** (sidebar) adds any model of fal.ai’s catalog: search it or paste its id, and Sprixy reads its schema to know
-what it can do. See [Providers](providers.md#any-fal-ai-model).
+**Models** (sidebar) adds any model of fal.ai’s or Replicate’s catalog: search it or paste its id, and Sprixy reads its
+schema to know what it can do. See [Providers](providers.md#any-fal-ai-model). Workflows of a self-hosted ComfyUI,
+imported by an administrator, appear as models too.
 
 ![The Generate screen](../assets/generate.jpg)
 

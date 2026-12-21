@@ -31,6 +31,8 @@ export async function aiRoutes(app: FastifyInstance) {
         id: p.id, name: p.name, website: p.website, keyHelpUrl: p.keyHelpUrl, description: p.description, keyHint: p.keyHint ?? null,
         billingKeyHelp: p.billingKeyHelp ?? null, supportsBalance: !!p.getBalance, supportsAddingModels: !!p.searchModels && !!p.describeModel,
         credits: p.credits ? { ...p.credits, usdPerCredit: usdPerCredit(u.id, p.id) } : null,
+        instance: p.instance ? { help: p.instance.help } : null,
+        modelIdExample: p.modelIdExample ?? null,
         configured: hasKey(u.id, p.id),
       })),
     };

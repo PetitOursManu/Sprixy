@@ -2,7 +2,7 @@
 title: Serveur MCP
 description: Laissez Claude Code ou n'importe quel client MCP créer, générer, retoucher, animer et exporter des assets.
 audience: [dev]
-source_hash: 48df9740c7f3
+source_hash: 08d47d6c3357
 ---
 
 Sprixy fournit un serveur [Model Context Protocol](https://modelcontextprotocol.io) officiel pour que des agents d'IA
@@ -49,7 +49,7 @@ En mode stdio, `sprixy_export_asset` peut écrire des fichiers directement sur l
 | `sprixy_get_usage` | gratuit | Dépenses et budgets |
 | `sprixy_get_capabilities` | gratuit | Opérations de traitement, palettes, types, formats d'export |
 | `sprixy_list_loras` | gratuit | LoRA préréglées, importées et entraînées |
-| `sprixy_search_provider_models` | gratuit | Chercher dans le catalogue d'un fournisseur (fal.ai : tous les endpoints) |
+| `sprixy_search_provider_models` | gratuit | Chercher dans le catalogue d'un fournisseur (fal.ai : tous les endpoints ; Replicate : modèles publics) |
 | `sprixy_add_model` / `sprixy_configure_model` / `sprixy_list_added_models` / `sprixy_remove_model` | gratuit | Ajouter n'importe quel modèle par son identifiant ; Sprixy fait correspondre ses paramètres, vous confirmez les points ambigus |
 | `sprixy_generate_asset` | payant | Générer des assets selon la direction artistique (renvoie des aperçus) |
 | `sprixy_create_variant` | payant | Variantes IA d'un asset (palette verrouillée) |
