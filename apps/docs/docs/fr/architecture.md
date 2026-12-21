@@ -2,7 +2,7 @@
 title: Architecture
 description: Comment Sprixy est construit : paquets, chaîne de génération, modèle de données et sécurité.
 audience: [dev]
-source_hash: df79b5617ebb
+source_hash: 468686404d2e
 ---
 
 ```
@@ -61,6 +61,11 @@ Tâches en plusieurs étapes :
   un modèle d'images (Pixel Engine), après enregistrement d'une clé d'idempotence ; la planche renvoyée est découpée,
   verrouillée sur la palette et recadrée sur l'union des contours. Avec une pose d'arrivée, un modèle keyframes dessine
   les images intermédiaires.
+- **reskin** – un contrôle de mots-clés refuse d'abord les changements de forme ; toute la planche (sur la couleur
+  clé) part une seule fois vers un modèle d'édition ; la version repeinte est repixellisée à la taille de la planche,
+  `reskinReport` (`@sprixy/core`) mesure la peinture hors silhouette, les trous et la cohérence des couleurs,
+  `applyReskin` garde le masque alpha d'origine et (en mode strict) donne à chaque couleur d'origine une seule nouvelle
+  couleur ; le résultat reste un brouillon jusqu'à ce que l'utilisateur l'accepte.
 - **series** – une génération par action × direction, reliées par `batch_id` ; le budget est vérifié pour toute la
   série, les unités (tâches seules, ou lots Pixel Engine partageant un appel via un `BatchGroup`) démarrent trois par
   trois, et quand tous les éléments sont terminés `unifyAnimations` (`@sprixy/core`) place toutes les animations sur un

@@ -4,6 +4,7 @@ import {
   removeBackgroundFlood, estimateBackgroundColor, removeKeyColorRegions, contentBounds, crop, pixelize, resizeCanvas, runPipeline, hardenAlpha, removeOrphans,
   addOutline, makeSeamless, upscaleInteger, flipHorizontal, packSheet, autoSlice, sliceGrid, alignFrames, applyMask,
   resizeNearest, applyPalette, paletteFromHex, createImage, blit,
+  reskinReport, applyReskin, keyColorTest, reduceColors,
 } from '@sprixy/core';
 import { getDb, parseJson } from '../db/index.js';
 import { newId } from '../lib/crypto.js';
@@ -123,6 +124,19 @@ export const jobSpecSchema = z.discriminatedUnion('task', [
     image: z.string().startsWith('data:image/png;base64,').optional(),
     modelId: z.string().optional(),
     lockPalette: z.boolean().default(true),
+    seed: z.number().int().min(0).optional(),
+  }),
+  z.object({
+    task: z.literal('reskin'),
+    ...costCap,
+    assetId: z.string(),
+    /** New outfit or material, e.g. "red plate armor", "made of ice". Changes that alter the silhouette are refused. */
+    prompt: z.string().min(1).max(1000),
+    modelId: z.string().optional(),
+    /** strict: one new colour per original colour, identical on every frame. free: keep the model's pixels inside the silhouette. */
+    consistency: z.enum(['strict', 'free']).default('strict'),
+    /** Final palette: the project palette, or the colours of the result (reduced). */
+    palette: z.enum(['project', 'auto']).default('auto'),
     seed: z.number().int().min(0).optional(),
   }),
   z.object({
@@ -325,6 +339,36 @@ export function nativeSize(target: { width: number; height: number }, lim: { min
   if (h > w * 4) w = Math.ceil(h / 4);
   if (Math.max(w, h) > 64) { w = Math.min(lim.max, even(w)); h = Math.min(lim.max, even(h)); }
   return { width: w, height: h };
+}
+
+// ───────────────────── Reskin ─────────────────────
+
+/** Words that ask for a new shape rather than a new look (English and French). Returns the matched words, or null. */
+const SHAPE_CHANGES: RegExp[] = [
+  /\b(wings?|ailes?|ailé)\b/i,
+  /\b(tail|tails)\b/i,
+  /\b(horns?|cornes?|antlers?)\b/i,
+  /\b(capes?|cloaks?|capuche|hood(?:ed)?|backpack|sac à dos)\b/i,
+  /\b(extra|additional|more|deux|trois|plus de)\s+(arms?|legs?|heads?|bras|jambes?|têtes?)\b/i,
+  /\b(bigger|larger|longer|taller|wider|huge|giant|oversized|plus grande?s?|plus longue?s?|énorme|géante?)\b/i,
+  /\b(hold(?:ing|s)?|carry(?:ing)?|wield(?:ing|s)?|tient|tenant|porte|portant)\b\s+(?:a|an|the|un|une|le|la|des)?\s*\w+/i,
+  /\b(add|adds|adding|ajoute|ajouter|with a new|avec un nouveau|avec une nouvelle)\b.*\b(weapon|sword|shield|staff|bow|axe|spear|hat|arme|épée|bouclier|bâton|arc|hache|lance|chapeau)s?\b/i,
+];
+
+export function silhouetteChange(prompt: string): string | null {
+  for (const re of SHAPE_CHANGES) {
+    const m = re.exec(prompt);
+    if (m) return m[0].trim();
+  }
+  return null;
+}
+
+/** Copy the alpha channel of `from` onto `img` (same size). */
+function restoreAlpha(img: RGBAImage, from: RGBAImage): RGBAImage {
+  const out = createImage(img.width, img.height);
+  out.data.set(img.data);
+  for (let i = 3; i < out.data.length; i += 4) out.data[i] = from.data[i];
+  return out;
 }
 
 // ───────────────────── Frame models (Pixel Engine) ─────────────────────
@@ -791,6 +835,59 @@ export async function planJob(userId: string, spec: JobSpec): Promise<Plan> {
           frames: sheet.frames, meta: { fps: spec.fps, action: spec.action, method: 'sheet', modelId: model.id, palette: sourcePalette }, tags: ['animation'],
         });
         return { assets: [asset] };
+      },
+    };
+  }
+
+  if (spec.task === 'reskin') {
+    const base = getAssetRow(userId, spec.assetId);
+    const shape = silhouetteChange(spec.prompt);
+    if (shape) throw new HttpError(400, 'SILHOUETTE_CHANGE', `"${shape}" would change the silhouette: a new look keeps every pose, frame and outline. Change outfits, colors or materials only.`);
+    const ad = projectArtDirection(userId, base.project_id);
+    const model = await pickModel(userId, spec.modelId, [ad.models.edit], 'edit');
+    const img = await loadAssetImage(base);
+    const frames = getAssetFrames(base);
+    // The whole sheet in one call, so every frame gets the same new look.
+    const ref = await pngInput(referenceFrom(img));
+    const gsize = generationSize({ width: img.width, height: img.height });
+    const finalPrompt = [
+      `Repaint this pixel art ${frames && frames.length > 1 ? `sprite sheet of ${frames.length} animation frames` : 'sprite'}: ${spec.prompt}`,
+      'change only colors, clothing and materials; keep exactly the same poses, outlines, silhouettes, positions, proportions and layout in every frame',
+      'do not add or remove any part, no new objects, crisp pixel art, same pixel size',
+      `keep the plain flat ${KEY_BG.name} (${KEY_BG.hex}) background`,
+    ].join(', ');
+    const req: TaskRequest = { task: 'edit', prompt: finalPrompt, images: [ref], width: gsize.width, height: gsize.height, numImages: 1, seed: spec.seed };
+    const calls = [{ model, req }];
+    return {
+      task: 'reskin', projectId: base.project_id, kind: base.kind, model, prompt: spec.prompt, finalPrompt, warnings, calls,
+      estimate: await sumEstimates(userId, calls),
+      async execute(ctx) {
+        const [out] = await resultImages(await ctx.call(model, req), ctx.signal);
+        ctx.progress('Fitting the new look to the original frames…');
+        const repaint = pixelize(out.img, { width: img.width, height: img.height });
+        const isBackground = keyColorTest(KEY_BG.rgb);
+        const report = reskinReport(img, repaint, isBackground);
+        let result = applyReskin(img, repaint, report, { strict: spec.consistency === 'strict', isBackground });
+        const projectPalette = paletteOf(ad);
+        if (spec.palette === 'project' && projectPalette.length) result = applyPalette(result, paletteFromHex(projectPalette));
+        else if (spec.consistency === 'free') result = reduceColors(result, Math.max(2, Math.min(64, imagePalette(img).length + 4))).image;
+        // Colour changes never touch alpha: the silhouette stays the original one.
+        result = restoreAlpha(result, img);
+        const notes: string[] = [];
+        if (report.leak > 0.1) notes.push(`The model painted outside the silhouette (${Math.round(report.leak * 100)}% of its pixels): it was cut back to the original shape.`);
+        if (report.holes > 0.1) notes.push(`The model left ${Math.round(report.holes * 100)}% of the silhouette empty: those pixels took the mapped colours.`);
+        if (report.consistency < 0.7) notes.push(`Low repaint consistency (${Math.round(report.consistency * 100)}%): the strict mode gives every frame the same look.`);
+        const meta = parseJson<Record<string, unknown>>(base.meta_json, {});
+        const asset = await createAsset({
+          userId, projectId: base.project_id, kind: base.kind, name: `${base.name} · ${spec.prompt}`.slice(0, 120), image: result, source: out.raw, parentId: base.id, generationId: ctx.genId,
+          frames, draft: true,
+          meta: {
+            fps: typeof meta.fps === 'number' ? meta.fps : undefined, direction: typeof meta.direction === 'string' ? meta.direction : undefined, palette: imagePalette(result),
+            reskin: { prompt: spec.prompt, consistency: spec.consistency, leak: report.leak, holes: report.holes, colorConsistency: report.consistency, mapping: report.mapping.slice(0, 32) },
+          },
+          tags: ['reskin'],
+        });
+        return { assets: [asset], extra: { draft: true, leak: report.leak, holes: report.holes, colorConsistency: report.consistency, notes } };
       },
     };
   }

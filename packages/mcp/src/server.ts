@@ -325,6 +325,33 @@ export function createSprixyMcpServer(client: SprixyClient, opts: SprixyMcpOptio
     },
   }, guard(async ({ wait, x, y, width, height, ...rest }) => finish(await client.startJob({ task: 'inpaint', rect: { x, y, w: width, h: height }, ...rest }), wait !== false)));
 
+  server.registerTool('sprixy_reskin_asset', {
+    title: 'New look (reskin)',
+    description: "Change the outfit, colors or material of a sprite or an animation while keeping every pose, frame and timing: an edit model repaints the whole sheet, the original alpha mask is reapplied and, in strict mode, each original color gets one new color on every frame. Requests that change the silhouette (wings, tail, bigger weapon, new objects…) are refused. The result is a DRAFT shown in the previews: keep it with sprixy_accept_draft or drop it with sprixy_discard_draft.",
+    inputSchema: {
+      assetId: z.string(), prompt: z.string().describe('e.g. "red plate armor", "made of ice", "winter clothes"'),
+      consistency: z.enum(['strict', 'free']).optional().describe("strict (default): identical new look on every frame; free: keep the model's details inside the silhouette"),
+      palette: z.enum(['project', 'auto']).optional(), modelId: z.string().optional(), seed: z.number().int().optional(), maxCostUsd, wait: z.boolean().optional(),
+    },
+  }, guard(async ({ wait, ...spec }) => finish(await client.startJob({ task: 'reskin', ...spec }), wait !== false)));
+
+  server.registerTool('sprixy_accept_draft', {
+    title: 'Keep a draft',
+    description: 'Keep a draft asset (a reskin preview): it joins the library and the catalog.',
+    inputSchema: { assetId: z.string() },
+  }, guard(async ({ assetId }) => ({ content: [json(await client.acceptDraft(assetId))] })));
+
+  server.registerTool('sprixy_discard_draft', {
+    title: 'Discard a draft',
+    description: 'Delete a draft asset (a reskin preview you do not keep).',
+    inputSchema: { assetId: z.string() },
+  }, guard(async ({ assetId }) => {
+    const a = await client.getAsset(assetId) as Asset & { draft?: boolean };
+    if (!a.draft) return { content: [text('Not a draft: nothing deleted. Use the web app to delete a kept asset.')], isError: true };
+    await client.deleteAsset(assetId);
+    return { content: [text(`Draft ${assetId} discarded`)] };
+  }));
+
   server.registerTool('sprixy_remove_background_ai', {
     title: 'AI background removal',
     description: 'Remove a complex background with an AI model (BiRefNet). For flat backgrounds prefer the free sprixy_process_asset with { op: "removeBackground" }.',

@@ -2,7 +2,7 @@
 title: Serveur MCP
 description: Laissez Claude Code ou n'importe quel client MCP créer, générer, retoucher, animer et exporter des assets.
 audience: [dev]
-source_hash: e32ccffa4644
+source_hash: c41f483c5db5
 ---
 
 Sprixy fournit un serveur [Model Context Protocol](https://modelcontextprotocol.io) officiel pour que des agents d'IA
@@ -59,6 +59,8 @@ En mode stdio, `sprixy_export_asset` peut écrire des fichiers directement sur l
 | `sprixy_animate_asset` | payant | Animation par modèle vidéo, méthode planche de sprites, fiche personnage complète en 4 directions (marche / attaque / dégâts), ou images renvoyées par un modèle d'animation de pixel art (Pixel Engine ; `endAssetId` pour les images intermédiaires) |
 | `sprixy_animate_series` / `sprixy_retry_series` | payant | Plusieurs actions × directions en un appel, même canevas et même ligne de sol ; relance des seules animations en échec |
 | `sprixy_estimate_series` / `sprixy_get_series` / `sprixy_list_animation_presets` / `sprixy_save_animation_preset` | gratuit | Coût et suivi des séries, préréglages d'animation |
+| `sprixy_reskin_asset` | payant | Nouvelle tenue, couleurs ou matière sur un sprite ou une animation, mêmes poses et même timing ; renvoie un aperçu en brouillon |
+| `sprixy_accept_draft` / `sprixy_discard_draft` | gratuit | Garder ou jeter un brouillon |
 | `sprixy_remove_background_ai` | payant | Détourage BiRefNet |
 | `sprixy_edit_region` | payant | Repeindre un rectangle (inpainting), palette verrouillée |
 | `sprixy_get_generation` / `sprixy_list_generations` / `sprixy_cancel_generation` | gratuit | Suivi des tâches |

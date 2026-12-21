@@ -2,7 +2,7 @@
 title: Guide d'utilisation
 description: Projets, direction artistique, génération, bibliothèque, édition, animation, autotiles et exports.
 audience: [user]
-source_hash: e08ac7a0409a
+source_hash: aaa909433502
 ---
 
 ## Projets et direction artistique
@@ -100,6 +100,17 @@ l'autre dans un jeu sans que le sprite saute.
 
 Les préréglages sont modifiables : changez un préréglage intégré (votre version est conservée ; supprimez-la pour
 revenir à l'original) ou créez les vôtres, pour tous les projets ou un seul.
+
+### Nouvelle apparence sur des animations existantes {#new-look}
+
+**AI → New look** change la tenue, les couleurs ou la matière d'un sprite ou d'une animation (« armure de plaques
+rouge », « en glace ») en gardant chaque pose, chaque frame et le timing. Le modèle d'édition repeint toute la planche
+en un seul appel, pour que chaque frame reçoive la même consigne ; Sprixy remet ensuite le masque alpha d'origine (la
+silhouette ne peut pas changer) et, avec **Same on every frame**, donne à chaque couleur d'origine une seule nouvelle
+couleur partout. Le résultat est un **aperçu** : comparez avant et après, voyez à quel point le modèle s'est écarté
+(peinture hors silhouette, trous, cohérence des couleurs), puis gardez-le comme variante (**Keep**) ou jetez-le
+(**Discard**). Les demandes qui changent la forme (ailes, queue, arme plus grande, nouvel objet) sont refusées avant
+toute dépense.
 
 ## Retoucher les pixels
 

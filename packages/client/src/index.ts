@@ -19,7 +19,7 @@ export class SprixyError extends Error {
   }
 }
 
-export type JobTask = 'generate' | 'variant' | 'directions' | 'animate' | 'removeBg' | 'inpaint' | 'train';
+export type JobTask = 'generate' | 'variant' | 'directions' | 'animate' | 'removeBg' | 'inpaint' | 'train' | 'reskin';
 
 export interface Generation {
   id: string;
@@ -173,6 +173,9 @@ export class SprixyClient {
   getAsset(id: string) { return this.request<Asset & { variants: Asset[] }>('GET', `/api/v1/assets/${id}`); }
   updateAsset(id: string, patch: Record<string, unknown>) { return this.request<Asset>('PATCH', `/api/v1/assets/${id}`, patch); }
   processAsset(id: string, steps: unknown[], mode: 'preview' | 'replace' | 'new' = 'new') { return this.request('POST', `/api/v1/assets/${id}/process`, { steps, mode }); }
+  /** Keep a draft asset (reskin preview); delete it to discard. */
+  acceptDraft(id: string) { return this.request<Asset>('POST', `/api/v1/assets/${encodeURIComponent(id)}/accept`); }
+  deleteAsset(id: string) { return this.request('DELETE', `/api/v1/assets/${encodeURIComponent(id)}`); }
   importImage(body: { projectId: string; image: string; name?: string; kind?: string; pipeline?: unknown[]; tags?: string[] }) { return this.request<Asset>('POST', '/api/v1/assets/import', body); }
   usage(days = 30) { return this.request('GET', `/api/v1/usage?days=${days}`); }
   /** Generation presets saved in a project (named job settings). */

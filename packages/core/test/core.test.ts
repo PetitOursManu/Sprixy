@@ -309,3 +309,42 @@ describe('unifyAnimations', () => {
     expect(again.animations[1][1].data).toEqual(u.animations[1][1].data);
   });
 });
+
+describe('reskin', () => {
+  it('keeps the silhouette, learns a consistent colour map and measures leaks and holes', async () => {
+    const { createImage, setPixel, getPixel, reskinReport, applyReskin, keyColorTest } = await import('../src/index.js');
+    const blue: [number, number, number, number] = [40, 90, 200, 255], skin: [number, number, number, number] = [240, 200, 160, 255];
+    // Two frames side by side: a body (blue) with a head (skin).
+    const orig = createImage(20, 10);
+    for (const ox of [0, 10]) {
+      for (let y = 3; y < 10; y++) for (let x = ox + 3; x < ox + 7; x++) setPixel(orig, x, y, blue);
+      for (let x = ox + 4; x < ox + 6; x++) setPixel(orig, x, 2, skin);
+    }
+    // The model repaints the body red, mostly consistently, paints a "wing" outside the body, leaves one hole.
+    const magenta: [number, number, number, number] = [255, 0, 255, 255];
+    const repaint = createImage(20, 10, magenta);
+    for (let y = 0; y < 10; y++) for (let x = 0; x < 20; x++) {
+      const c = getPixel(orig, x, y);
+      if (c[3] === 0) continue;
+      setPixel(repaint, x, y, c[2] === 200 ? (x === 4 && y === 5 ? [190, 40, 40, 255] : [200, 30, 30, 255]) : [245, 205, 165, 255]);
+    }
+    setPixel(repaint, 8, 4, [200, 30, 30, 255]); // outside the silhouette
+    setPixel(repaint, 5, 8, [250, 5, 250, 255]); // hole (background inside)
+    const isBg = keyColorTest([255, 0, 255]);
+    const rep = reskinReport(orig, repaint, isBg);
+    expect(rep.leak).toBeGreaterThan(0);
+    expect(rep.holes).toBeCloseTo(1 / 60, 5);
+    expect(rep.consistency).toBeGreaterThan(0.95);
+    expect(rep.mapping[0]).toMatchObject({ from: '#285ac8', to: '#c81e1e' });
+    const strict = applyReskin(orig, repaint, rep, { strict: true, isBackground: isBg });
+    // Silhouette unchanged: nothing outside, nothing missing; every body pixel takes the one mapped red.
+    for (let y = 0; y < 10; y++) for (let x = 0; x < 20; x++) {
+      expect(getPixel(strict, x, y)[3]).toBe(getPixel(orig, x, y)[3]);
+      if (getPixel(orig, x, y)[2] === 200) expect(getPixel(strict, x, y)).toEqual([200, 30, 30, 255]);
+    }
+    const free = applyReskin(orig, repaint, rep, { strict: false, isBackground: isBg });
+    expect(getPixel(free, 4, 5)).toEqual([190, 40, 40, 255]);
+    expect(getPixel(free, 5, 8)).toEqual([200, 30, 30, 255]); // hole filled from the map
+    expect(getPixel(free, 8, 4)[3]).toBe(0); // leak removed
+  });
+});

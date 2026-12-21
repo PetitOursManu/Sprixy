@@ -20,7 +20,7 @@ import { normalizeArtDirection, paletteOf } from '../services/artDirection.js';
 const DEFAULT_SIZE = 512;
 const MAX_SIDE = 2048;
 
-const SHARED = `a.user_id = ? AND a.deleted_at IS NULL AND p.catalog_shared = 1 AND p.archived = 0`;
+const SHARED = `a.user_id = ? AND a.deleted_at IS NULL AND a.draft = 0 AND p.catalog_shared = 1 AND p.archived = 0`;
 
 type Row = AssetRow & { project_name: string };
 
@@ -87,7 +87,7 @@ export async function catalogRoutes(app: FastifyInstance) {
     const u = requireUser(req);
     const rows = getDb().all<{ id: string; name: string; description: string; art_direction: string; n: number }>(
       `SELECT p.id, p.name, p.description, p.art_direction,
-         (SELECT COUNT(*) FROM assets a WHERE a.project_id = p.id AND a.deleted_at IS NULL) n
+         (SELECT COUNT(*) FROM assets a WHERE a.project_id = p.id AND a.deleted_at IS NULL AND a.draft = 0) n
        FROM projects p WHERE p.user_id = ? AND p.catalog_shared = 1 AND p.archived = 0 ORDER BY p.updated_at DESC`, u.id,
     );
     return {
