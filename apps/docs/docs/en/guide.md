@@ -72,6 +72,18 @@ Four methods, under **AI → Animate**:
 - **Frames (Pixel Engine)** — a pixel-art animation model returns the frames at the sprite's own pixel size. Choose an
   end pose to get the frames in between (keyframes). See [Providers](providers.md#pixel-engine).
 
+### Animation series {#animation-series}
+
+**AI → Series** animates a character for several actions and directions at once: pick presets (idle, walk, run,
+attack, jump, hurt, death, or your own), add a custom action if you like, and the directions to animate (the views made
+by **Directions**). The total cost is shown before you start, with the animations that go out in one Pixel Engine
+batch (cheaper). Each animation is its own job, followed on the series page; **Retry failed** runs again only the ones
+that failed. When everything is done, all animations are put on one canvas with one ground line, so they can be swapped
+in a game without the sprite jumping.
+
+Presets are editable: change a built-in one (your version is kept, delete it to go back to the default) or create
+yours, for every project or one project.
+
 ## Edit pixels
 
 The editor has pencil, eraser, fill, line, rectangle, selection, move, eyedropper and mirror tools, layers with

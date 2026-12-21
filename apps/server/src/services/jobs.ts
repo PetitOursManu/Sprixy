@@ -11,7 +11,7 @@ import { badRequest, HttpError } from '../lib/errors.js';
 import { decodeImage, encodePng, fetchBinary, flattenOnColor } from '../lib/images.js';
 import { getModel, getProvider, DEFAULT_MODELS } from '../providers/registry.js';
 import { PRESET_LORAS, SPRITESHEET_LORA_ID } from '../providers/catalog.js';
-import type { ModelDef, TaskRequest, TaskResult, CostEstimate, Capability, LoraRef, ImageInput, ProviderHandle } from '../providers/types.js';
+import type { ModelDef, TaskRequest, TaskResult, CostEstimate, Capability, LoraRef, ImageInput, ProviderHandle, RunContext } from '../providers/types.js';
 import { getSecret, invalidateBalances } from './keys.js';
 import { assertWithinBudget } from './budget.js';
 import { usdPerCredit } from './providerSettings.js';
@@ -409,7 +409,7 @@ async function planFramesAnimation(
       const sheetImg = await decodeImage(data);
       const raw = sliceGrid(sheetImg, { frameWidth: res.sheet.frameWidth, frameHeight: res.sheet.frameHeight }).images.slice(0, res.sheet.frameCount);
       let frames = raw.map((f) => {
-        let g = lim.keyframes ? cutKey(f, 18) : f;
+        let g = lim.keyframes || res.sheet!.matte ? cutKey(f, 18) : f;
         if (!lim.nativePixels) g = cutKey(g, 18);
         if (g.width !== padW || g.height !== padH) g = pixelize(g, { width: padW, height: padH });
         return paletteFix(g);
@@ -977,20 +977,74 @@ export async function createJob(userId: string, spec: JobSpec, opts: { webhookUr
   for (const c of plan.calls) getSecret(userId, c.model.provider); // fail fast if a key is missing
   const reserved = costToReserve(plan.estimate, spec.maxCostUsd);
   assertWithinBudget(userId, reserved.usd);
-  const id = newId('gen_');
-  const db = getDb();
-  db.run(
-    `INSERT INTO generations (id,user_id,project_id,task,kind,model_id,provider,endpoint,prompt,final_prompt,params_json,status,estimated_cost,cost_source,result_json,created_at,webhook_url)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    id, userId, plan.projectId, plan.task, plan.kind, plan.model.id, plan.model.provider, plan.model.endpoint, plan.prompt, plan.finalPrompt,
-    JSON.stringify(spec), 'queued', reserved.usd, reserved.source, JSON.stringify({ warnings: plan.warnings }), Date.now(), opts.webhookUrl ?? null,
-  );
+  const id = insertJob(userId, spec, plan, reserved, opts);
   void execute(id, userId, plan);
   return getGeneration(userId, id);
 }
 
-async function execute(id: string, userId: string, plan: Plan, resume?: ProviderHandle) {
+/** Persist a planned job (queued). Used by createJob and by animation series, which check the budget once for all items. */
+export function insertJob(userId: string, spec: JobSpec, plan: Plan, reserved: { usd: number; source: string }, opts: { webhookUrl?: string; batchId?: string } = {}): string {
+  const id = newId('gen_');
+  getDb().run(
+    `INSERT INTO generations (id,user_id,project_id,batch_id,task,kind,model_id,provider,endpoint,prompt,final_prompt,params_json,status,estimated_cost,cost_source,result_json,created_at,webhook_url)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    id, userId, plan.projectId, opts.batchId ?? null, plan.task, plan.kind, plan.model.id, plan.model.provider, plan.model.endpoint, plan.prompt, plan.finalPrompt,
+    JSON.stringify(spec), 'queued', reserved.usd, reserved.source, JSON.stringify({ warnings: plan.warnings }), Date.now(), opts.webhookUrl ?? null,
+  );
+  return id;
+}
+
+/** Start a persisted job. `group` lets several jobs share one provider call (e.g. a Pixel Engine batch). */
+export function startJob(id: string, userId: string, plan: Plan, group?: BatchGroup): void {
+  void execute(id, userId, plan, undefined, group);
+}
+
+/** Called when a generation reaches a final state (animation series use it to finish their canvas). */
+const finishHooks: ((g: { id: string; userId: string; batchId: string | null; status: string }) => void)[] = [];
+export function onGenerationFinished(cb: (g: { id: string; userId: string; batchId: string | null; status: string }) => void): void {
+  finishHooks.push(cb);
+}
+
+/**
+ * Jobs whose first provider call is submitted together (a batch). Each job registers its call; once every expected job
+ * has registered (or given up), the adapter's batch runner sends them in one request and resolves each job's call.
+ */
+export class BatchGroup {
+  private pending: { req: TaskRequest; rctx: RunContext; resolve: (r: TaskResult) => void; reject: (e: unknown) => void }[] = [];
+  private flushed = false;
+  constructor(private model: ModelDef, private expected: number) {}
+
+  register(model: ModelDef, req: TaskRequest, rctx: RunContext): Promise<TaskResult> {
+    if (this.flushed || model.id !== this.model.id) return getProvider(model.provider).run(model, req, rctx);
+    return new Promise<TaskResult>((resolve, reject) => {
+      this.pending.push({ req, rctx, resolve, reject });
+      this.maybeFlush();
+    });
+  }
+
+  /** A job of the group failed or was cancelled before reaching its provider call. */
+  withdraw(): void {
+    this.expected--;
+    this.maybeFlush();
+  }
+
+  private maybeFlush() {
+    if (this.flushed || this.pending.length < this.expected) return;
+    this.flushed = true;
+    const items = this.pending;
+    const adapter = getProvider(this.model.provider);
+    if (!adapter.batch || items.length < 2) {
+      for (const it of items) adapter.run(this.model, it.req, it.rctx).then(it.resolve, it.reject);
+      return;
+    }
+    const results = adapter.batch.run(this.model, items.map((i) => i.req), items.map((i) => i.rctx));
+    results.forEach((p, i) => p.then(items[i].resolve, items[i].reject));
+  }
+}
+
+async function execute(id: string, userId: string, plan: Plan, resume?: ProviderHandle, group?: BatchGroup) {
   const db = getDb();
+  let registered = false;
   const ac = new AbortController();
   running.set(id, ac);
   const timeout = setTimeout(() => ac.abort(), config.jobTimeoutMs);
@@ -1017,7 +1071,10 @@ async function execute(id: string, userId: string, plan: Plan, resume?: Provider
           );
         },
       };
-      const res = idx === 0 && resume && adapter.resume ? await adapter.resume(model, resume, req, rctx) : await adapter.run(model, req, rctx);
+      if (idx === 0 && group) registered = true;
+      const res = idx === 0 && resume && adapter.resume ? await adapter.resume(model, resume, req, rctx)
+        : idx === 0 && group ? await group.register(model, req, rctx)
+          : await adapter.run(model, req, rctx);
       const rate = res.credits !== undefined ? usdPerCredit(userId, model.provider) : null;
       const cost = rate !== null ? res.credits! * rate : res.cost;
       if (typeof cost === 'number') { reported += cost; reportedAny = true; }
@@ -1045,8 +1102,11 @@ async function execute(id: string, userId: string, plan: Plan, resume?: Provider
       canceled ? 'canceled' : 'failed', canceled ? 'Canceled by user' : ac.signal.aborted ? 'Timed out' : msg, reportedAny ? reported : 0, reportedAny ? 'provider' : 'none', Date.now(), id,
     );
   } finally {
+    if (group && !registered) group.withdraw();
     clearTimeout(timeout);
     running.delete(id);
+    const fin = db.get<{ batch_id: string | null; status: string }>('SELECT batch_id, status FROM generations WHERE id = ?', id);
+    for (const cb of finishHooks) { try { cb({ id, userId, batchId: fin?.batch_id ?? null, status: fin?.status ?? 'failed' }); } catch { /* hooks never break a job */ } }
     const hook = db.get<{ webhook_url: string | null }>('SELECT webhook_url FROM generations WHERE id = ?', id)?.webhook_url;
     invalidateBalances(userId);
     if (hook) void deliverWebhook(userId, id, hook, getGeneration(userId, id)).catch(() => undefined);

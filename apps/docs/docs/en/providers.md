@@ -117,8 +117,10 @@ itself instead of a large picture.
   use it; the credits charged by Pixel Engine are recorded after each job. `GET`/`PUT /api/v1/providers/pixelengine/settings`
   `{ "usdPerCredit": 0.005 }` reads and changes it.
 
-Not used yet: `/animate-batch` (planned for animation series), `/pixelate` (Sprixy's own engine does it for free) and
-`/enhance-prompt`.
+[Animation series](guide.md#animation-series) send Pixel Engine v1.1 and Frame Engine animations in batches of 2 to 10
+with `/animate-batch` (20 credits for the first job, charged even if it fails, then 12 per job, instead of 20 each);
+batched frames come on a magenta matte that Sprixy removes. Not used: `/pixelate` (Sprixy's own engine does it for
+free) and `/enhance-prompt`.
 
 ## Replicate {#replicate}
 

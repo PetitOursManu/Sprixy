@@ -9,6 +9,7 @@ import { PipelineEditor, type Step } from '../components/PipelineEditor';
 import { ModelPicker } from '../components/ModelPicker';
 import { ExportPicker } from './LibraryPage';
 import { AssetPicker } from '../components/AssetPicker';
+import { SeriesPanel } from './SeriesPage';
 import { useStartJob } from '../components/CostGuard';
 
 type Tab = 'info' | 'ai' | 'process' | 'slice' | 'export';
@@ -219,7 +220,7 @@ function CostLine({ est }: { est: ReturnType<typeof useJob>['est'] }) {
 }
 
 function AiPanel({ a }: { a: AssetDetail }) {
-  const [mode, setMode] = useState<'variant' | 'directions' | 'animate' | 'removeBg'>('variant');
+  const [mode, setMode] = useState<'variant' | 'directions' | 'animate' | 'series' | 'removeBg'>('variant');
   const [prompt, setPrompt] = useState('');
   const [count, setCount] = useState(2);
   const [lock, setLock] = useState(true);
@@ -241,13 +242,17 @@ function AiPanel({ a }: { a: AssetDetail }) {
       if (method === 'charsheet') return { task: 'animate', assetId: a.id, method, fps, lockPalette: lock };
       return action.trim() ? { task: 'animate', assetId: a.id, action, method, frames, fps, modelId, lockPalette: lock, ...(method === 'frames' && endAssetId ? { endAssetId } : {}) } : null;
     }
+    if (mode === 'series') return null;
     return { task: 'removeBg', assetId: a.id, modelId };
   }, [mode, prompt, count, lock, modelId, dirs, base, action, method, frames, fps, endAssetId, a.id]);
   const { est, run } = useJob(spec);
 
+  const modes = <Segmented value={mode} onChange={setMode} options={[{ value: 'variant', label: 'Variant' }, { value: 'directions', label: 'Directions' }, { value: 'animate', label: 'Animate' }, { value: 'series', label: 'Series' }, { value: 'removeBg', label: 'Cutout' }]} />;
+  if (mode === 'series') return <div className="panel"><div className="panel-body">{modes}<SeriesPanel a={a} /></div></div>;
+
   return (
     <div className="panel"><div className="panel-body">
-      <Segmented value={mode} onChange={setMode} options={[{ value: 'variant', label: 'Variant' }, { value: 'directions', label: 'Directions' }, { value: 'animate', label: 'Animate' }, { value: 'removeBg', label: 'Cutout' }]} />
+      {modes}
       {mode === 'variant' && <>
         <Field label="What should change?"><textarea className="textarea" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="e.g. red armor, holding a shield · winter version · damaged state" /></Field>
         <Field label="Count"><Segmented value={String(count)} onChange={(v) => setCount(Number(v))} options={[1, 2, 3, 4].map((n) => ({ value: String(n), label: n }))} /></Field>

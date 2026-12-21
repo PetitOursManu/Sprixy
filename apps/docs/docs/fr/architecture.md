@@ -2,7 +2,7 @@
 title: Architecture
 description: Comment Sprixy est construit : paquets, chaîne de génération, modèle de données et sécurité.
 audience: [dev]
-source_hash: eca3660415a2
+source_hash: df79b5617ebb
 ---
 
 ```
@@ -61,6 +61,10 @@ Tâches en plusieurs étapes :
   un modèle d'images (Pixel Engine), après enregistrement d'une clé d'idempotence ; la planche renvoyée est découpée,
   verrouillée sur la palette et recadrée sur l'union des contours. Avec une pose d'arrivée, un modèle keyframes dessine
   les images intermédiaires.
+- **series** – une génération par action × direction, reliées par `batch_id` ; le budget est vérifié pour toute la
+  série, les unités (tâches seules, ou lots Pixel Engine partageant un appel via un `BatchGroup`) démarrent trois par
+  trois, et quand tous les éléments sont terminés `unifyAnimations` (`@sprixy/core`) place toutes les animations sur un
+  même canevas avec une même ligne de sol.
 - **train** – les images du jeu de données sont agrandies (plus proche voisin), légendées et zippées, envoyées sur le
   stockage fal puis à un entraîneur ; la LoRA obtenue est enregistrée avec la famille de l'entraîneur.
 

@@ -96,6 +96,24 @@ Added models are used like any other with `modelId: "fal:custom/<endpoint>"` (UR
 | `POST /api/v1/admin/comfyui/workflows` | Admin: import `{ name, description, capability: txt2img\|edit\|img2img\|removeBg, workflow (API format), io: { prompt?, negativePrompt?, image?, seed?, width?, height?, strength?, batch?: {node, field}, output: "<node id>" } }`; `422 INVALID_WORKFLOW` lists the problems |
 | `GET` / `PUT` / `DELETE /api/v1/admin/comfyui/workflows/:id` | Admin: read (with the JSON), replace, delete |
 
+## Animation series {#animation-series}
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/v1/animation-presets?projectId=` | Built-in presets (`idle`, `walk`, `run`, `attack`, `jump`, `hurt`, `death`, with your edits) and yours |
+| `POST /api/v1/animation-presets` | Create `{ name, action, frames, fps, loop, projectId? }` |
+| `PUT` / `DELETE /api/v1/animation-presets/:id` | Edit (a built-in id stores your version) / delete (reverts a built-in) |
+| `POST /api/v1/series/estimate` | Cost per animation and total, and which animations are batched |
+| `POST /api/v1/series` | `{ assetId, directions?: { south: "ast_…", east: "ast_…" }, actions: [{ presetId? , action?, name?, frames?, fps?, loop? }], method: frames\|video\|sheet, modelId?, lockPalette, sharedCanvas, maxCostUsd? }` → `202` |
+| `GET /api/v1/series?projectId=&assetId=` · `GET /api/v1/series/:id` | Status (`running`, `finishing`, `succeeded`, `partial`, `failed`), shared `canvas`, and per animation: status, attempts, cost, output asset |
+| `POST /api/v1/series/:id/retry` | Run again only the failed or canceled animations (`{ maxCostUsd? }`) |
+| `POST /api/v1/series/:id/cancel` | Cancel the animations still running |
+
+The budget and the daily job limit are checked for the whole series before anything starts (`402`), and an unknown
+price needs `maxCostUsd` for the whole series (`409 COST_UNKNOWN`). Each animation is a generation with
+`batch_id` = the series id. Pixel Engine v1.1 / Frame Engine animations go out in batches of 2 to 10
+(`/animate-batch`: 20 credits for the first job, charged even if it fails, 12 for the others).
+
 ## Webhooks
 
 Add `"webhookUrl": "https://…"` to `POST /api/v1/generations` to be called when the job finishes instead of polling.

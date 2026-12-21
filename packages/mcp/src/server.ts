@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { SprixyClient, SprixyError, type Asset, type Generation } from '@sprixy/client';
+import { SprixyClient, SprixyError, type Asset, type Generation, type AnimationSeries } from '@sprixy/client';
 
 export interface SprixyMcpOptions {
   /** Allow tools to write exported files to the local disk (stdio mode only). */
@@ -222,6 +222,71 @@ export function createSprixyMcpServer(client: SprixyClient, opts: SprixyMcpOptio
     description: "Animate a sprite: method 'video' (image-to-video model such as Wan, frames extracted and pixelized), 'sheet' (edit model draws a sprite sheet), 'charsheet' (Qwen Image Edit 2511 + sprite-sheet LoRA: one call returns a 4-direction sheet of 32x48 frames with walk x3, attack x2 and hurt x1 per direction, plus a looping walk animation per direction; no action needed) or 'frames' (a pixel-art animation model returns the frames at the sprite's own size: Pixel Engine; with endAssetId it draws the in-between frames from this pose to the end pose). Produces animation assets with frames.",
     inputSchema: { assetId: z.string(), action: z.string().optional().describe('e.g. "walk cycle", "idle breathing", "sword attack" (required for video, sheet and frames)'), method: z.enum(['video', 'sheet', 'charsheet', 'frames']).optional(), endAssetId: z.string().optional().describe("frames method: end pose (keyframes); the model draws the frames in between"), frames: z.number().int().min(2).max(24).optional(), fps: z.number().int().min(2).max(30).optional(), modelId: z.string().optional(), maxCostUsd, wait: z.boolean().optional() },
   }, guard(async ({ wait, ...spec }) => finish(await client.startJob({ task: 'animate', ...spec }), wait !== false)));
+
+  const seriesInput = {
+    assetId: z.string().describe('The character (facing its default direction)'),
+    directions: z.record(z.string(), z.string()).optional().describe('One sprite per direction, e.g. {"south":"ast_…","east":"ast_…"} (from sprixy_generate_directions). Default: the character alone'),
+    actions: z.array(z.object({
+      presetId: z.string().optional().describe('idle | walk | run | attack | jump | hurt | death, or your own preset id'),
+      action: z.string().optional().describe('Free text instead of (or to refine) a preset'),
+      name: z.string().optional(), frames: z.number().int().min(2).max(24).optional(), fps: z.number().int().min(2).max(30).optional(), loop: z.boolean().optional(),
+    })).min(1).max(12),
+    method: z.enum(['frames', 'video', 'sheet']).optional().describe("'frames' (default): pixel-art animation model (Pixel Engine, batched); 'video' or 'sheet' as in sprixy_animate_asset"),
+    modelId: z.string().optional(),
+    lockPalette: z.boolean().optional(),
+    sharedCanvas: z.boolean().optional().describe('Put every animation on one canvas with one ground line (default true)'),
+    name: z.string().optional(),
+  };
+
+  async function finishSeries(s: AnimationSeries, wait: boolean) {
+    if (!wait) return { content: [json({ series: s, note: 'Series started. Poll with sprixy_get_series.' })] };
+    let cur = s;
+    const deadline = Date.now() + 30 * 60_000;
+    while ((cur.status === 'running' || cur.status === 'finishing') && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 2000));
+      cur = await client.getSeries(cur.id);
+    }
+    const summary = { id: cur.id, status: cur.status, canvas: cur.canvas, cost: cur.cost, items: cur.items.map((i) => ({ key: i.key, status: i.status, error: i.error, assetId: i.outputAssetId, attempts: i.attempts })) };
+    const done = cur.items.filter((i) => i.outputAssetId).slice(0, 4);
+    const assets = await Promise.all(done.map((i) => client.getAsset(i.outputAssetId!)));
+    return { content: [json(summary), ...(await previews(assets))], isError: cur.status === 'failed' };
+  }
+
+  server.registerTool('sprixy_list_animation_presets', {
+    title: 'Animation presets',
+    description: 'Animation presets for series: built-in idle, walk, run, attack, jump, hurt, death (with the user\'s edits) and the user\'s own presets (action text, frames, fps, loop).',
+    inputSchema: { projectId: z.string().optional() },
+  }, guard(async ({ projectId }) => ({ content: [json(await client.listAnimationPresets(projectId))] })));
+
+  server.registerTool('sprixy_save_animation_preset', {
+    title: 'Save animation preset',
+    description: 'Create an animation preset, or edit one (id): editing a built-in preset stores the user\'s version.',
+    inputSchema: { id: z.string().optional(), name: z.string(), action: z.string(), frames: z.number().int().min(2).max(24), fps: z.number().int().min(2).max(30), loop: z.boolean().optional(), projectId: z.string().optional() },
+  }, guard(async ({ id, ...body }) => ({ content: [json(await client.saveAnimationPreset(body, id))] })));
+
+  server.registerTool('sprixy_estimate_series', {
+    title: 'Estimate an animation series',
+    description: 'Cost of an animation series (actions × directions) per animation and in total, before running it, and which animations go out in one batch. Free.',
+    inputSchema: seriesInput,
+  }, guard(async (spec) => ({ content: [json(await client.estimateSeries(spec))] })));
+
+  server.registerTool('sprixy_animate_series', {
+    title: 'Animate a series',
+    description: 'Animate a character for several actions and directions in one call (e.g. idle + walk + attack × 4 directions). Every animation is its own job; failed ones can be retried alone with sprixy_retry_series. When done, all animations share one canvas and one ground line. Paid: estimate first with sprixy_estimate_series.',
+    inputSchema: { ...seriesInput, maxCostUsd: z.number().positive().optional().describe('Most you accept to pay for the whole series (required when a price is unknown)'), wait: z.boolean().optional() },
+  }, guard(async ({ wait, ...spec }) => finishSeries(await client.startSeries(spec), wait !== false)));
+
+  server.registerTool('sprixy_get_series', {
+    title: 'Get an animation series',
+    description: 'Status, cost, canvas and output asset of each animation of a series.',
+    inputSchema: { seriesId: z.string() },
+  }, guard(async ({ seriesId }) => ({ content: [json(await client.getSeries(seriesId))] })));
+
+  server.registerTool('sprixy_retry_series', {
+    title: 'Retry failed animations',
+    description: 'Run again only the animations of a series that failed or were canceled.',
+    inputSchema: { seriesId: z.string(), maxCostUsd: z.number().positive().optional(), wait: z.boolean().optional() },
+  }, guard(async ({ seriesId, maxCostUsd, wait }) => finishSeries(await client.retrySeries(seriesId, maxCostUsd), wait !== false)));
 
   server.registerTool('sprixy_edit_region', {
     title: 'AI edit of a region',

@@ -149,20 +149,31 @@ function costOf(model: ModelDef, req: TaskRequest): number {
   return m ? m.credits * ('numImages' in req ? Math.max(1, req.numImages) : 1) : 0;
 }
 
+/** Models that can be sent together to /animate-batch (2–10 jobs, same pipeline, v1.5 excluded). */
+const BATCHABLE = new Set(['pixelengine:pixel-engine-v1.1', 'pixelengine:frame-engine-v1.1']);
+/** Batch price: the first job (anchor) costs 20 credits and is charged even if it fails, the others 12. */
+export const PE_BATCH_ANCHOR_CREDITS = 20;
+export const PE_BATCH_ITEM_CREDITS = 12;
+
+/** POST a job-creating request with its idempotency key, resending while the original is still being created. */
+async function postIdempotent<T>(path: string, body: unknown, key: string, idem: string, signal: AbortSignal, onProgress?: (m: string) => void): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(`${API}${path}`, { method: 'POST', headers: headers(key, idem), body: JSON.stringify(body), signal });
+    if (res.status === 409 && attempt < 5) {
+      const code = ((await res.clone().json().catch(() => ({}))) as { error?: { code?: string } }).error?.code;
+      if (code === 'idempotency_key_in_use') { await sleep(1000, signal); continue; }
+    }
+    const out = await peJson<T & { warnings?: string[] }>(res, 'Submit');
+    if (out.warnings?.length) onProgress?.(`Pixel Engine: ${out.warnings.join(' · ')}`);
+    return out;
+  }
+}
+
 export function pixelEngineAdapter(pollMs = 3000): ProviderAdapter {
   async function submit(model: ModelDef, req: TaskRequest, ctx: RunContext, idem: string): Promise<string> {
     const { path, body } = peRequest(model, req);
-    for (let attempt = 0; ; attempt++) {
-      const res = await fetch(`${API}${path}`, { method: 'POST', headers: headers(ctx.apiKey, idem), body: JSON.stringify(body), signal: ctx.signal });
-      // The original request is still being created: resend the same key (documented behaviour).
-      if (res.status === 409 && attempt < 5) {
-        const code = ((await res.clone().json().catch(() => ({}))) as { error?: { code?: string } }).error?.code;
-        if (code === 'idempotency_key_in_use') { await sleep(1000, ctx.signal); continue; }
-      }
-      const out = await peJson<{ api_job_id: string; status: string; replayed?: boolean; warnings?: string[] }>(res, 'Submit');
-      if (out.warnings?.length) ctx.onProgress(`Pixel Engine: ${out.warnings.join(' · ')}`);
-      return out.api_job_id;
-    }
+    const out = await postIdempotent<{ api_job_id: string }>(path, body, ctx.apiKey, idem, ctx.signal, ctx.onProgress);
+    return out.api_job_id;
   }
 
   async function wait(jobId: string, ctx: RunContext, model: ModelDef): Promise<TaskResult> {
@@ -250,11 +261,48 @@ export function pixelEngineAdapter(pollMs = 3000): ProviderAdapter {
     async resume(model, handle, req, ctx) {
       let jobId = handle.requestId;
       if (!jobId) {
+        // A batch key is bound to /animate-batch: one job of the batch cannot replay it alone.
+        if (handle.extra?.batch) throw new ProviderError('pixelengine', 'Interrupted before Pixel Engine accepted the batch: retry the failed items');
         const idem = typeof handle.extra?.idempotencyKey === 'string' ? handle.extra.idempotencyKey : `sprixy-${randomUUID()}`;
         jobId = await submit(model, req, ctx, idem);
         ctx.onSubmitted({ requestId: jobId, endpoint: handle.endpoint, extra: { idempotencyKey: idem } });
       }
       return wait(jobId, ctx, model);
+    },
+
+    batch: {
+      limits(model) {
+        return BATCHABLE.has(model.id) ? { min: 2, max: 10 } : null;
+      },
+      estimate(model, reqs) {
+        return reqs.map((_, i) => {
+          const credits = i === 0 ? PE_BATCH_ANCHOR_CREDITS : PE_BATCH_ITEM_CREDITS;
+          const breakdown = i === 0 ? `${credits} credits (${model.name}, first job of a batch: charged even if it fails)` : `${credits} credits (${model.name}, in a batch)`;
+          return { usd: credits * PE_DEFAULT_USD_PER_CREDIT, credits, source: 'catalog' as const, breakdown };
+        });
+      },
+      run(model, reqs, ctxs) {
+        const idem = `sprixy-batch-${randomUUID()}`;
+        // Saved first on every job: a restart then knows these jobs were part of a batch.
+        for (const c of ctxs) c.onSubmitted({ requestId: '', endpoint: 'animate-batch', extra: { idempotencyKey: idem, batch: true } });
+        const submitted = (async () => {
+          ctxs[0].onProgress(`Submitting a batch of ${reqs.length} animations to Pixel Engine…`);
+          const jobs = reqs.map((r) => {
+            const { path, body } = peRequest(model, r);
+            if (path !== '/animate') throw new ProviderError('pixelengine', 'Only animations can be batched');
+            const { remove_background: _rb, training_opt_out: _t, ...job } = body;
+            // Batches do not remove the background: frames come on a magenta matte that Sprixy removes.
+            return { ...job, matte_color: '#FF00FF' };
+          });
+          const out = await postIdempotent<{ batch_id: string; api_job_ids: string[] }>('/animate-batch', { jobs, training_opt_out: true }, ctxs[0].apiKey, idem, AbortSignal.timeout(120_000), ctxs[0].onProgress);
+          if (!Array.isArray(out.api_job_ids) || out.api_job_ids.length !== reqs.length) throw new ProviderError('pixelengine', 'The batch returned an unexpected number of jobs');
+          out.api_job_ids.forEach((id, i) => ctxs[i].onSubmitted({ requestId: id, endpoint: 'animate', extra: { idempotencyKey: idem, batch: true, batchId: out.batch_id, position: i } }));
+          return out.api_job_ids;
+        })();
+        return reqs.map((_, i) => submitted
+          .then((ids) => wait(ids[i], ctxs[i], model))
+          .then((r) => ({ ...r, sheet: r.sheet ? { ...r.sheet, matte: true } : r.sheet })));
+      },
     },
 
     async cancel(handle: ProviderHandle, key) {

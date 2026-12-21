@@ -2,7 +2,7 @@
 title: Fournisseurs, modèles et tarifs
 description: fal.ai, OpenRouter, Pixel Engine, Replicate et ComfyUI auto-hébergé, catalogue des modèles, comparaisons sur essais réels, LoRA et solde dans la barre du haut.
 audience: [admin]
-source_hash: 464ce52ba534
+source_hash: e6fc02eaad64
 ---
 
 Sprixy fonctionne en **BYOK** : chaque utilisateur enregistre ses propres clés de fournisseur (Settings → Provider
@@ -129,8 +129,10 @@ intermédiaires. `pe_image_v1` reçoit directement la taille cible au lieu d'une
   enregistrés après chaque tâche. `GET`/`PUT /api/v1/providers/pixelengine/settings` `{ "usdPerCredit": 0.005 }` le lit
   et le modifie.
 
-Pas encore utilisés : `/animate-batch` (prévu pour les séries d'animations), `/pixelate` (le moteur de Sprixy le fait
-gratuitement) et `/enhance-prompt`.
+Les [séries d'animations](guide.md#animation-series) envoient les animations Pixel Engine v1.1 et Frame Engine par
+lots de 2 à 10 avec `/animate-batch` (20 crédits pour la première tâche, facturée même en cas d'échec, puis 12 par
+tâche, au lieu de 20 chacune) ; les images d'un lot arrivent sur un fond magenta que Sprixy supprime. Non utilisés :
+`/pixelate` (le moteur de Sprixy le fait gratuitement) et `/enhance-prompt`.
 
 ## Replicate {#replicate}
 

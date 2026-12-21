@@ -11,3 +11,4 @@ export * from './recolor.js';
 export * from './tile.js';
 export * from './pipeline.js';
 export * from './autotile.js';
+export * from './animation.js';
