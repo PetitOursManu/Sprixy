@@ -2,7 +2,7 @@
 title: Fournisseurs, modèles et tarifs
 description: Clés fal.ai et OpenRouter, catalogue des modèles, comparaisons sur essais réels, LoRA et solde dans la barre du haut.
 audience: [admin]
-source_hash: 1c44365c59b3
+source_hash: 59ddcaf460ac
 ---
 
 Sprixy fonctionne en **BYOK** : chaque utilisateur enregistre ses propres clés de fournisseur (Settings → Provider
@@ -148,13 +148,21 @@ petits accessoires (comme le marteau ci-dessus) ne sont souvent dessinés que da
 
 ## Ajouter un fournisseur
 
-1. Créez `apps/server/src/providers/<name>.ts` en implémentant `ProviderAdapter` (`types.ts`) :
-   `validateKey`, `listModels`, `estimate`, `run` (et éventuellement `resume`).
-2. Faites correspondre les tâches Sprixy (`txt2img`, `edit`, `img2img`, `animate`, `removeBg`, `train`) à l'API du
+1. Ajoutez son identifiant à `PROVIDER_IDS` dans `apps/server/src/providers/types.ts`. C'est la seule liste : les
+   enums de l'API en découlent et l'application web lit les fournisseurs depuis `GET /api/v1/providers`.
+2. Créez `apps/server/src/providers/<name>.ts` en implémentant `ProviderAdapter` : `validateKey`, `listModels`,
+   `estimate`, `run`, les textes affichés dans les paramètres (`description`, et en option `keyHint` et
+   `billingKeyHelp`), et éventuellement `resume` (reprendre une requête envoyée avant un redémarrage sans payer deux
+   fois), `cancel` (l'arrêter chez le fournisseur) et `getBalance`.
+3. Faites correspondre les tâches Sprixy (`txt2img`, `edit`, `img2img`, `animate`, `removeBg`, `train`) à l'API du
    fournisseur et renvoyez un `TaskResult` (`images[]` sous forme d'URL ou de buffers, `video`, `lora`, `cost` réel
-   optionnel).
-3. Enregistrez-le dans `providers/registry.ts` et ajoutez son identifiant aux enums `provider` (route des clés, route
-   des modèles).
+   optionnel). Appelez `ctx.onSubmitted(handle)` dès que le fournisseur accepte une requête : ce jeton (identifiant de
+   requête, URL, et données propres à l'adaptateur dans `extra`, comme une clé d'idempotence) est enregistré avec la
+   génération et redonné à `resume` et à `cancel`.
+4. Enregistrez-le dans `providers/registry.ts` (le compilateur refuse un identifiant de fournisseur sans adaptateur).
+5. Testez-le contre un fournisseur simulé en HTTP : pendant les tests, `apps/server/test/helpers/providerHttp.ts`
+   envoie les requêtes de l'adaptateur vers les hôtes fixes du fournisseur à un serveur local, si bien que les URL de
+   base restent des constantes en production.
 
 Tout le reste — tâches, budgets, affichage des coûts, sélecteurs de l'interface, REST et MCP — fonctionne sans
 modification.

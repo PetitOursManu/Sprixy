@@ -1,4 +1,13 @@
-export type ProviderId = 'fal' | 'openrouter';
+/**
+ * Every AI provider Sprixy can call. The single source of truth: API enums, the registry (which must have one adapter
+ * per id, checked by the compiler) and the web UI (which reads `GET /api/v1/providers`) all derive from this list.
+ */
+export const PROVIDER_IDS = ['fal', 'openrouter'] as const;
+export type ProviderId = (typeof PROVIDER_IDS)[number];
+
+export function isProviderId(v: string): v is ProviderId {
+  return (PROVIDER_IDS as readonly string[]).includes(v);
+}
 
 export type Capability = 'txt2img' | 'img2img' | 'edit' | 'animate' | 'removeBg' | 'train';
 
@@ -84,19 +93,32 @@ export interface CostEstimate {
   breakdown: string;
 }
 
+/**
+ * What an adapter needs to find an upstream request again (resume after a restart, cancel). Stored as JSON with the
+ * generation, so adapters may keep their own data in `extra` (e.g. an idempotency key).
+ */
+export interface ProviderHandle {
+  /** Upstream request id. Empty while the request is prepared but not yet accepted by the provider. */
+  requestId: string;
+  endpoint: string;
+  statusUrl?: string | null;
+  responseUrl?: string | null;
+  cancelUrl?: string | null;
+  extra?: Record<string, unknown>;
+}
+
+/** @deprecated use ProviderHandle */
+export type ResumeHandle = ProviderHandle;
+
 export interface RunContext {
   apiKey: string;
   signal: AbortSignal;
   onProgress(msg: string): void;
-  /** Persist upstream request handles so the job can be resumed after a restart. */
-  onSubmitted(handle: { requestId: string; statusUrl?: string; responseUrl?: string; endpoint: string }): void;
-}
-
-export interface ResumeHandle {
-  requestId: string;
-  statusUrl?: string | null;
-  responseUrl?: string | null;
-  endpoint: string;
+  /**
+   * Persist the upstream handle so the job can be resumed or cancelled after a restart. May be called several times
+   * (e.g. once before sending with an idempotency key, then with the provider's request id).
+   */
+  onSubmitted(handle: ProviderHandle): void;
 }
 
 export interface KeyCheck {
@@ -110,11 +132,20 @@ export interface ProviderAdapter {
   name: string;
   website: string;
   keyHelpUrl: string;
+  /** One or two sentences shown next to the key field in Settings. */
+  description: string;
+  /** Format hint for the key field, e.g. "pe_sk_…". */
+  keyHint?: string;
+  /** When the API key itself may not read the balance: how to get a read-only billing key. */
+  billingKeyHelp?: string;
   validateKey(key: string): Promise<KeyCheck>;
   listModels(key?: string): Promise<ModelDef[]>;
   estimate(model: ModelDef, req: TaskRequest, key?: string): Promise<CostEstimate>;
   run(model: ModelDef, req: TaskRequest, ctx: RunContext): Promise<TaskResult>;
-  resume?(model: ModelDef, handle: ResumeHandle, req: TaskRequest, ctx: RunContext): Promise<TaskResult>;
+  /** Continue a request submitted before a restart (same billing: never submits a second paid request). */
+  resume?(model: ModelDef, handle: ProviderHandle, req: TaskRequest, ctx: RunContext): Promise<TaskResult>;
+  /** Ask the provider to stop a submitted request (best effort). */
+  cancel?(handle: ProviderHandle, key: string): Promise<void>;
   /** Remaining prepaid balance, when the provider exposes it to this key. */
   getBalance?(key: string): Promise<BalanceCheck>;
 }

@@ -1,18 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { del, fmtUsd, get, post, put, timeAgo } from '../api';
-import { useBalances, type Balance } from '../hooks';
+import { del, fmtUsd, get, post, put, timeAgo, type ProviderInfo } from '../api';
+import { useBalances, useProviders, type Balance } from '../hooks';
 import { useAuth } from '../auth';
 import { Field, Icon, Segmented, useCopy, useToast } from '../components/ui';
 
-interface Provider { id: 'fal' | 'openrouter'; name: string; website: string; keyHelpUrl: string; configured: boolean }
 interface Key { id: string; provider: string; label: string; hint: string; status: string; info: Record<string, unknown>; createdAt: number; validatedAt: number | null }
 interface Token { id: string; name: string; prefix: string; scope: 'full' | 'catalog'; createdAt: number; lastUsedAt: number | null }
-
-const PROVIDER_NOTES: Record<string, string> = {
-  fal: 'Image (Z-Image Turbo, FLUX.2 klein), video (Wan), background removal (BiRefNet) and LoRA training. Prices are refreshed from fal’s pricing API.',
-  openrouter: 'Image models from Google (Gemini image), OpenAI, Black Forest Labs, ByteDance, Qwen… The exact cost of each call is reported by OpenRouter.',
-};
 
 export function SettingsPage() {
   return (
@@ -32,7 +26,7 @@ export function SettingsPage() {
 function ProviderKeys() {
   const qc = useQueryClient();
   const toast = useToast();
-  const providers = useQuery({ queryKey: ['providers'], queryFn: () => get<{ items: Provider[] }>('/api/v1/providers') });
+  const providers = useProviders();
   const keys = useQuery({ queryKey: ['keys'], queryFn: () => get<{ items: Key[] }>('/api/v1/keys') });
   const [draft, setDraft] = useState<Record<string, string>>({});
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['keys'] }); void qc.invalidateQueries({ queryKey: ['providers'] }); void qc.invalidateQueries({ queryKey: ['models'] }); };
@@ -55,19 +49,19 @@ function ProviderKeys() {
                 <div className="row"><strong>{p.name}</strong>{k ? <span className={`chip ${k.status === 'valid' ? 'green' : k.status === 'invalid' ? 'red' : ''}`}>{k.status} · {k.hint}</span> : p.configured ? <span className="chip cyan" title="Jobs use the key of an administrator of this instance, within your allowance">shared by your administrator</span> : <span className="chip">not configured</span>}</div>
                 <a className="small" href={p.keyHelpUrl} target="_blank" rel="noreferrer">Get a key ↗</a>
               </div>
-              <span className="small muted">{PROVIDER_NOTES[p.id]}</span>
+              <span className="small muted">{p.description}</span>
               {k && Object.keys(k.info).length > 0 && (
                 <div className="row small mono muted wrap">
                   {Object.entries(k.info).filter(([, v]) => v !== undefined && v !== null).map(([key, v]) => <span key={key}>{key}: {String(v)}</span>)}
                 </div>
               )}
               <div className="row" style={{ width: '100%' }}>
-                <input className="input mono grow" type="password" autoComplete="off" placeholder={k ? 'Replace key…' : 'Paste your API key'} value={draft[p.id] ?? ''} onChange={(e) => setDraft({ ...draft, [p.id]: e.target.value })} />
+                <input className="input mono grow" type="password" autoComplete="off" placeholder={k ? 'Replace key…' : p.keyHint ? `Paste your API key (${p.keyHint})` : 'Paste your API key'} value={draft[p.id] ?? ''} onChange={(e) => setDraft({ ...draft, [p.id]: e.target.value })} />
                 <button className="btn primary" disabled={!draft[p.id] || save.isPending} onClick={() => save.mutate({ provider: p.id, key: draft[p.id] })}>Save & validate</button>
                 {k && <button className="btn" onClick={() => check.mutate(p.id)}><Icon name="refresh" size={14} /> Check</button>}
                 {k && <button className="btn danger icon" onClick={() => confirm(`Delete your ${p.name} key?`) && remove.mutate(p.id)}><Icon name="trash" size={14} /></button>}
               </div>
-              {k && <BalanceRow provider={p.id} name={p.name} />}
+              {k && <BalanceRow provider={p} />}
             </div>
           );
         })}
@@ -76,13 +70,9 @@ function ProviderKeys() {
   );
 }
 
-const BILLING_HELP: Record<string, string> = {
-  fal: 'fal.ai only shows the balance to ADMIN-scope keys. Create an ADMIN key in your fal.ai dashboard (Keys → scope ADMIN) and paste it here: Sprixy uses it only to read your balance, never to run jobs.',
-  openrouter: 'OpenRouter reports the remaining credits of your account, or the remaining limit of this key.',
-};
-
 /** Balance shown in the header, plus the optional read-only billing key that unlocks it. */
-function BalanceRow({ provider, name }: { provider: string; name: string }) {
+function BalanceRow({ provider: p }: { provider: ProviderInfo }) {
+  const provider = p.id, name = p.name;
   const qc = useQueryClient();
   const toast = useToast();
   const balances = useBalances();
@@ -110,7 +100,7 @@ function BalanceRow({ provider, name }: { provider: string; name: string }) {
       </div>
       {b.status !== 'ok' && (
         <>
-          <span className="small muted">{BILLING_HELP[provider] ?? b.message}</span>
+          <span className="small muted">{p.billingKeyHelp ?? b.message}</span>
           {b.status === 'needs_billing_key' && (
             <div className="row">
               <input className="input mono grow" type="password" autoComplete="off" placeholder="Paste a read-only billing key (ADMIN scope)" value={draft} onChange={(e) => setDraft(e.target.value)} />

@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import type { Capability, Model } from '../api';
-import { useModels } from '../hooks';
+import { useModels, useProviders } from '../hooks';
 import { Meter } from './ui';
 
 export function priceLabel(m: Model): string {
@@ -23,31 +23,33 @@ export function ModelPicker({ capability, alsoCapability, value, onChange, allow
   const a = useModels(capability);
   const b = useModels(alsoCapability ?? capability);
   const all = [...(a.data?.items ?? []), ...(alsoCapability ? b.data?.items ?? [] : [])].filter((m, i, arr) => arr.findIndex((x) => x.id === m.id) === i);
-  const curated = all.filter((m) => !m.dynamic);
-  const dynamic = all.filter((m) => m.dynamic && m.available);
+  const providers = useProviders();
+  const providerName = (id: string) => providers.data?.items.find((p) => p.id === id)?.name ?? id;
+  // One group per provider: curated models first; discovered models only when you can use them.
+  const groups = [...new Set(all.map((m) => m.provider))].map((provider) => ({
+    provider,
+    models: [...all.filter((m) => m.provider === provider && !m.dynamic), ...all.filter((m) => m.provider === provider && m.dynamic && m.available)],
+  })).filter((g) => g.models.length > 0);
   const def = a.data?.defaults[capability];
   const selected = all.find((m) => m.id === (value ?? def));
   return (
     <div className="col" style={{ gap: 6 }}>
       <select className="select" value={value ?? ''} onChange={(e) => onChange(e.target.value || undefined)}>
         {allowDefault && <option value="">Project / default ({all.find((m) => m.id === def)?.name ?? def})</option>}
-        <optgroup label="Curated (fal.ai)">
-          {curated.map((m) => <option key={m.id} value={m.id}>{m.name}{m.size && !m.name.includes(m.size) ? ` (${m.size})` : ''}{m.available ? '' : ' — no key'} · {priceLabel(m)}</option>)}
-        </optgroup>
-        {dynamic.length > 0 && (
-          <optgroup label="OpenRouter (your key)">
-            {dynamic.map((m) => <option key={m.id} value={m.id}>{m.name} · {priceLabel(m)}</option>)}
+        {groups.map((g) => (
+          <optgroup key={g.provider} label={providerName(g.provider)}>
+            {g.models.map((m) => <option key={m.id} value={m.id}>{m.name}{m.size && !m.name.includes(m.size) ? ` (${m.size})` : ''}{m.available ? '' : ' — no key'} · {priceLabel(m)}</option>)}
           </optgroup>
-        )}
+        ))}
       </select>
       {selected && (
         <div className="row small muted wrap" style={{ gap: 10 }}>
-          <span className="chip">{selected.provider}</span>
+          <span className="chip">{providerName(selected.provider)}</span>
           {selected.size && <span className="chip mono">{selected.size}</span>}
           <span className="row" style={{ gap: 4 }}>quality <Meter value={selected.quality} /></span>
           <span className="row" style={{ gap: 4 }}>speed <Meter value={selected.speed} /></span>
           <span className="cost">{priceLabel(selected)}</span>
-          {!selected.available && <Link to="/settings">Add a {selected.provider} key →</Link>}
+          {!selected.available && <Link to="/settings">Add a {providerName(selected.provider)} key →</Link>}
         </div>
       )}
       {selected?.description && <div className="small muted">{selected.description}</div>}
