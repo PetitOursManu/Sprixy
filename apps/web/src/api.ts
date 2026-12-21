@@ -139,6 +139,8 @@ export interface ProviderInfo {
   supportsBalance: boolean;
   /** Any model of its catalog can be added by id (Models page). */
   supportsAddingModels: boolean;
+  /** Billed in credits: default and current dollar value of one credit. */
+  credits: { defaultUsdPerCredit: number; usdPerCredit: number | null; help: string } | null;
   /** You (or an administrator sharing keys) configured a key. */
   configured: boolean;
 }
@@ -184,13 +186,15 @@ export interface Model {
   loraFamily?: string;
   maxLoras?: number;
   maxRefs?: number;
-  pricing: { unit: string; usd: number; loraUsd?: number; note?: string; perResolution?: Record<string, number> };
+  pricing: { unit: string; usd: number; loraUsd?: number; note?: string; perResolution?: Record<string, number>; credits?: number };
   quality: number;
   speed: number;
   tags: string[];
   size?: string;
   singleImage?: boolean;
   dynamic?: boolean;
+  /** Animation model returning frames directly (method "frames"); keyframes = in-betweens from two poses. */
+  frames?: { min: number; max: number; even: boolean; keyframes?: boolean };
   /** Added by you from the provider's catalog (Models page). */
   custom?: boolean;
   customId?: string | null;

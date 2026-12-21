@@ -51,6 +51,9 @@ Multi-step jobs:
   extracted with ffmpeg, cleaned, pixelized to the padded size, palette-locked, cropped to the union bounds and packed.
 - **animate / sheet** – an edit model draws a grid of frames; frames are auto-sliced (connected components), scaled
   back to the source pixel density, aligned on the baseline and packed.
+- **animate / frames** – the sprite is padded (1.5×, aspect ratio within 1:2–2:1) and sent at its native size to a
+  frame model (Pixel Engine), with an idempotency key saved first; the returned sprite sheet is sliced, palette-locked
+  and cropped to the union bounds. With an end pose, a keyframes model draws the in-betweens.
 - **train** – dataset images are upscaled (nearest), captioned and zipped, uploaded to fal storage and sent to a trainer;
   the resulting LoRA is registered with the trainer’s family.
 

@@ -14,6 +14,7 @@ import { PRESET_LORAS, SPRITESHEET_LORA_ID } from '../providers/catalog.js';
 import type { ModelDef, TaskRequest, TaskResult, CostEstimate, Capability, LoraRef, ImageInput, ProviderHandle } from '../providers/types.js';
 import { getSecret, invalidateBalances } from './keys.js';
 import { assertWithinBudget } from './budget.js';
+import { usdPerCredit } from './providerSettings.js';
 import {
   GENERATABLE_KINDS, KIND_SPECS, KEY_BG, buildPrompt, generationSize, normalizeArtDirection, paletteSteps, paletteOf,
   type ArtDirection, type GeneratableKind, type PostProcessOptions, type AssetKind,
@@ -87,13 +88,16 @@ export const jobSpecSchema = z.discriminatedUnion('task', [
     task: z.literal('animate'),
     ...costCap,
     assetId: z.string(),
-    /** What the character does (required for `video` and `sheet`; ignored by `charsheet`). */
+    /** What the character does (required for `video`, `sheet` and `frames`; ignored by `charsheet`). */
     action: z.string().max(500).default(''),
     /**
      * `video`: image-to-video model, frames extracted. `sheet`: an edit model draws N frames at once.
      * `charsheet`: Qwen Image Edit 2511 + sprite-sheet LoRA draws a full 4-direction sheet (walk ×3, attack ×2, hurt ×1).
+     * `frames`: a model that animates pixel art and returns the frames directly (Pixel Engine).
      */
-    method: z.enum(['video', 'sheet', 'charsheet']).default('video'),
+    method: z.enum(['video', 'sheet', 'charsheet', 'frames']).default('video'),
+    /** `frames` method: end pose; the model draws the in-between frames (keyframes). */
+    endAssetId: z.string().optional(),
     frames: z.number().int().min(2).max(24).default(8),
     fps: z.number().int().min(2).max(30).default(10),
     modelId: z.string().optional(),
@@ -291,13 +295,139 @@ async function sumEstimates(userId: string, calls: { model: ModelDef; req: TaskR
   for (const c of calls) {
     let key: string | undefined;
     try { key = getSecret(userId, c.model.provider); } catch { key = undefined; }
-    const e = await getProvider(c.model.provider).estimate(c.model, c.req, key);
+    let e = await getProvider(c.model.provider).estimate(c.model, c.req, key);
+    if (e.credits !== undefined) {
+      // Billed in credits: the dollar value follows the rate the payer configured.
+      const rate = usdPerCredit(userId, c.model.provider);
+      if (rate !== null) e = { ...e, usd: e.credits * rate, breakdown: `${e.breakdown} × $${rate}/credit` };
+    }
     if (e.usd === null) unknown = true; else usd += e.usd;
     if (e.source !== 'live') live = false;
     parts.push(`${c.model.name}: ${e.breakdown}`);
   }
   return { usd: unknown && usd === 0 ? null : usd, source: unknown ? 'unknown' : live ? 'live' : 'catalog', breakdown: parts.join(' + ') };
 }
+
+/**
+ * Size asked from a model that draws native pixel art: the target itself, within the model's limits (sides even above
+ * 64 px, longest side at most 4× the shortest).
+ */
+export function nativeSize(target: { width: number; height: number }, lim: { min: number; max: number }): { width: number; height: number } {
+  const k = Math.min(1, lim.max / Math.max(target.width, target.height));
+  let w = Math.max(lim.min, Math.round(target.width * k)), h = Math.max(lim.min, Math.round(target.height * k));
+  if (w > h * 4) h = Math.ceil(w / 4);
+  if (h > w * 4) w = Math.ceil(h / 4);
+  if (Math.max(w, h) > 64) { w = Math.min(lim.max, even(w)); h = Math.min(lim.max, even(h)); }
+  return { width: w, height: h };
+}
+
+// ───────────────────── Frame models (Pixel Engine) ─────────────────────
+
+/** Default model for the `frames` method, and for keyframes. */
+export const DEFAULT_FRAMES_MODEL = 'pixelengine:pixel-engine-v1.1';
+export const DEFAULT_KEYFRAMES_MODEL = 'pixelengine:keyframes';
+
+const even = (n: number) => Math.ceil(n / 2) * 2;
+
+/** Frame count a model accepts, closest to the request. */
+export function framesFor(lim: NonNullable<ModelDef['frames']>, wanted: number): number {
+  let n = Math.max(lim.min, Math.min(lim.max, wanted));
+  if (lim.even && n % 2) n = n + 1 <= lim.max ? n + 1 : n - 1;
+  return n;
+}
+
+/**
+ * Canvas sent to a frame model: room to move around the sprite (1.5×), an aspect ratio between 1:2 and 2:1, within the
+ * model's size limits. Native-pixel models get the sprite at its own size; others get an integer upscale.
+ */
+export function frameCanvas(w: number, h: number, lim: NonNullable<ModelDef['frames']>): { padW: number; padH: number; scale: number } {
+  let padW = even(w * 1.5), padH = even(h * 1.5);
+  if (lim.nativePixels && Math.max(padW, padH) > lim.maxSide) { padW = even(w); padH = even(h); }
+  if (padW > padH * 2) padH = even(padW / 2);
+  if (padH > padW * 2) padW = even(padH / 2);
+  if (lim.nativePixels) {
+    if (Math.max(padW, padH) > lim.maxSide) throw badRequest(`The sprite is too large for this model (${lim.maxSide} px max per side)`);
+    return { padW, padH, scale: 1 };
+  }
+  const scale = Math.max(1, Math.ceil((lim.minSide ?? 1) / Math.min(padW, padH)));
+  if (Math.max(padW, padH) * scale > lim.maxSide) throw badRequest(`The sprite cannot be scaled within this model's limits (${lim.minSide}–${lim.maxSide} px)`);
+  return { padW, padH, scale };
+}
+
+async function planFramesAnimation(
+  userId: string,
+  spec: Extract<JobSpec, { task: 'animate' }>,
+  base: AssetRowLike,
+  img: RGBAImage,
+  ad: ArtDirection,
+  paletteFix: (f: RGBAImage) => RGBAImage,
+  sourcePalette: string[] | undefined,
+  warnings: string[],
+): Promise<Plan> {
+  let model = await pickModel(userId, spec.modelId, [ad.models.animate], 'animate');
+  const explicit = !!spec.modelId;
+  if (!model.frames) {
+    if (explicit) throw badRequest(`${model.name} returns a video: use the "video" method, or pick a frame model such as ${DEFAULT_FRAMES_MODEL}`);
+    model = await getModel(DEFAULT_FRAMES_MODEL, userId);
+  }
+  if (spec.endAssetId && !model.frames!.keyframes) {
+    if (explicit) throw badRequest(`${model.name} cannot draw in-between frames: use ${DEFAULT_KEYFRAMES_MODEL} with an end pose`);
+    model = await getModel(DEFAULT_KEYFRAMES_MODEL, userId);
+  }
+  if (!spec.endAssetId && model.frames!.keyframes) throw badRequest(`${model.name} needs an end pose (endAssetId)`);
+  const lim = model.frames!;
+  const n = framesFor(lim, spec.frames);
+  if (n !== spec.frames) warnings.push(`${model.name} draws ${n} frames (you asked ${spec.frames})`);
+
+  const { padW, padH, scale } = frameCanvas(img.width, img.height, lim);
+  const prepare = (src: RGBAImage) => {
+    const padded = resizeCanvas(src, padW, padH, 'center');
+    // The general pipeline works on large pictures: upscale, on a flat key color it removes with the background.
+    return lim.nativePixels ? padded : flattenOnColor(upscaleInteger(padded, scale), KEY_BG.rgb);
+  };
+  let endImage: ImageInput | undefined;
+  if (spec.endAssetId) {
+    const end = await loadAssetImage(getAssetRow(userId, spec.endAssetId));
+    if (end.width > padW || end.height > padH) throw badRequest('The end pose must not be larger than the start sprite');
+    endImage = await pngInput(prepare(end));
+  }
+  const colors = Math.max(2, Math.min(256, sourcePalette?.length || paletteOf(ad).length || ad.palette.maxColors || 32));
+  const finalPrompt = `${spec.action}, performed in place, same character design, colors and facing direction, pixel art`;
+  const req: TaskRequest = { task: 'animate', prompt: finalPrompt, image: await pngInput(prepare(img)), numFrames: n, fps: spec.fps, resolution: '', colors, endImage };
+  if (req.image.data.length > 5 * 1024 * 1024) throw badRequest('The prepared image is larger than 5 MB');
+  const calls = [{ model, req }];
+  const durations = Array.from({ length: n }, () => Math.round(1000 / spec.fps));
+  return {
+    task: 'animate', projectId: base.project_id, kind: 'animation', model, prompt: spec.action, finalPrompt, warnings, calls,
+    estimate: await sumEstimates(userId, calls),
+    async execute(ctx) {
+      const res = await ctx.call(model, req);
+      if (!res.sheet) throw new Error(`${model.name} returned no frames`);
+      const data = res.sheet.data ?? (res.sheet.url ? await fetchBinary(res.sheet.url, { signal: ctx.signal }) : null);
+      if (!data) throw new Error(`${model.name} returned no frames`);
+      ctx.progress('Locking the palette on every frame…');
+      const sheetImg = await decodeImage(data);
+      const raw = sliceGrid(sheetImg, { frameWidth: res.sheet.frameWidth, frameHeight: res.sheet.frameHeight }).images.slice(0, res.sheet.frameCount);
+      let frames = raw.map((f) => {
+        let g = lim.keyframes ? cutKey(f, 18) : f;
+        if (!lim.nativePixels) g = cutKey(g, 18);
+        if (g.width !== padW || g.height !== padH) g = pixelize(g, { width: padW, height: padH });
+        return paletteFix(g);
+      });
+      let x0 = padW, y0 = padH, x1 = 0, y1 = 0;
+      for (const f of frames) { const b = contentBounds(f); if (b) { x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); } }
+      if (x1 > x0 && y1 > y0) frames = frames.map((f) => crop(f, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }));
+      const sheet = packSheet(frames, { columns: Math.min(frames.length, 8), durations: durations.slice(0, frames.length) });
+      const asset = await createAsset({
+        userId, projectId: base.project_id, kind: 'animation', name: `${base.name} · ${spec.action}`.slice(0, 120), image: sheet.image, source: data, parentId: base.id, generationId: ctx.genId,
+        frames: sheet.frames, meta: { fps: spec.fps, action: spec.action, method: 'frames', modelId: model.id, palette: sourcePalette, endAssetId: spec.endAssetId }, tags: ['animation'],
+      });
+      return { assets: [asset], extra: { credits: res.credits ?? null } };
+    },
+  };
+}
+
+type AssetRowLike = ReturnType<typeof getAssetRow>;
 
 const DIRECTION_TEXT: Record<string, string> = {
   south: 'front view, facing the camera',
@@ -418,7 +548,8 @@ export async function planJob(userId: string, spec: JobSpec): Promise<Plan> {
     if (!model.capabilities.includes('txt2img') && !useRefs) model = await getModel(DEFAULT_MODELS.txt2img);
     const loras = resolveLoras(userId, model, spec.loras ?? ad.loras, warnings);
     const target = { width: spec.width ?? kspec.defaultSize(ad).width, height: spec.height ?? kspec.defaultSize(ad).height };
-    const gsize = generationSize(target);
+    const gsize = model.nativeSize ? nativeSize(target, model.nativeSize) : generationSize(target);
+    if (model.nativeSize && (gsize.width < target.width || gsize.height < target.height)) warnings.push(`${model.name} draws at most ${model.nativeSize.max} px: the result is scaled up to ${target.width}×${target.height}`);
     const post: PostProcessOptions = { ...DEFAULT_POST, ...spec.postprocess, removeBackground: kspec.transparent ? spec.postprocess?.removeBackground ?? 'flood' : 'none' };
     const finalPrompt = buildPrompt(kind, spec.prompt, ad, {
       size: target,
@@ -576,10 +707,13 @@ export async function planJob(userId: string, spec: JobSpec): Promise<Plan> {
     const durations = (n: number) => Array.from({ length: n }, () => Math.round(1000 / spec.fps));
 
     if (spec.method === 'charsheet') return planCharacterSheet(userId, spec, base, img, paletteFix, warnings);
-    if (!spec.action.trim()) throw badRequest('"action" is required for the video and sheet methods');
+    if (!spec.action.trim()) throw badRequest('"action" is required for the video, sheet and frames methods');
+    if (spec.method === 'frames') return planFramesAnimation(userId, spec, base, img, ad, paletteFix, sourcePalette, warnings);
+    if (spec.endAssetId) throw badRequest('endAssetId (keyframes) needs the "frames" method');
 
     if (spec.method === 'video') {
       const model = await pickModel(userId, spec.modelId, [ad.models.animate], 'animate');
+      if (model.frames) throw badRequest(`${model.name} returns frames, not a video: use the "frames" method`);
       // Give the character room to move, then upscale for the video model.
       const padW = Math.round(img.width * 1.5 / 2) * 2, padH = Math.round(img.height * 1.5 / 2) * 2;
       const padded = resizeCanvas(img, padW, padH, 'center');
@@ -884,7 +1018,9 @@ async function execute(id: string, userId: string, plan: Plan, resume?: Provider
         },
       };
       const res = idx === 0 && resume && adapter.resume ? await adapter.resume(model, resume, req, rctx) : await adapter.run(model, req, rctx);
-      if (typeof res.cost === 'number') { reported += res.cost; reportedAny = true; }
+      const rate = res.credits !== undefined ? usdPerCredit(userId, model.provider) : null;
+      const cost = rate !== null ? res.credits! * rate : res.cost;
+      if (typeof cost === 'number') { reported += cost; reportedAny = true; }
       return res;
     },
   };

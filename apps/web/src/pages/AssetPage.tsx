@@ -8,6 +8,7 @@ import { AnimationPlayer } from '../components/AnimationPlayer';
 import { PipelineEditor, type Step } from '../components/PipelineEditor';
 import { ModelPicker } from '../components/ModelPicker';
 import { ExportPicker } from './LibraryPage';
+import { AssetPicker } from '../components/AssetPicker';
 import { useStartJob } from '../components/CostGuard';
 
 type Tab = 'info' | 'ai' | 'process' | 'slice' | 'export';
@@ -226,7 +227,9 @@ function AiPanel({ a }: { a: AssetDetail }) {
   const [dirs, setDirs] = useState<4 | 8>(4);
   const [base, setBase] = useState<'south' | 'east'>('south');
   const [action, setAction] = useState('walk cycle');
-  const [method, setMethod] = useState<'video' | 'sheet' | 'charsheet'>('video');
+  const [method, setMethod] = useState<'video' | 'sheet' | 'charsheet' | 'frames'>('video');
+  const [endAssetId, setEndAssetId] = useState<string | undefined>();
+  const [pickEnd, setPickEnd] = useState(false);
   const [frames, setFrames] = useState(8);
   const [fps, setFps] = useState(10);
   useEffect(() => setModelId(undefined), [mode]);
@@ -236,10 +239,10 @@ function AiPanel({ a }: { a: AssetDetail }) {
     if (mode === 'directions') return { task: 'directions', assetId: a.id, directions: dirs, baseDirection: base, modelId, lockPalette: lock };
     if (mode === 'animate') {
       if (method === 'charsheet') return { task: 'animate', assetId: a.id, method, fps, lockPalette: lock };
-      return action.trim() ? { task: 'animate', assetId: a.id, action, method, frames, fps, modelId, lockPalette: lock } : null;
+      return action.trim() ? { task: 'animate', assetId: a.id, action, method, frames, fps, modelId, lockPalette: lock, ...(method === 'frames' && endAssetId ? { endAssetId } : {}) } : null;
     }
     return { task: 'removeBg', assetId: a.id, modelId };
-  }, [mode, prompt, count, lock, modelId, dirs, base, action, method, frames, fps, a.id]);
+  }, [mode, prompt, count, lock, modelId, dirs, base, action, method, frames, fps, endAssetId, a.id]);
   const { est, run } = useJob(spec);
 
   return (
@@ -259,7 +262,8 @@ function AiPanel({ a }: { a: AssetDetail }) {
         <Field label="Model"><ModelPicker capability="edit" value={modelId} onChange={setModelId} /></Field>
       </>}
       {mode === 'animate' && <>
-        <Field label="Method"><Segmented value={method} onChange={setMethod} options={[{ value: 'video', label: 'Video (Wan)' }, { value: 'sheet', label: 'Sprite sheet' }, { value: 'charsheet', label: 'Character sheet' }]} /></Field>
+        <Field label="Method"><Segmented value={method} onChange={setMethod} options={[{ value: 'video', label: 'Video (Wan)' }, { value: 'sheet', label: 'Sprite sheet' }, { value: 'charsheet', label: 'Character sheet' }, { value: 'frames', label: 'Frames (Pixel Engine)' }]} /></Field>
+        {method === 'frames' && <p className="small muted">A pixel-art animation model returns the frames directly, at the sprite's own pixel size. Add an end pose to get the in-between frames (keyframes).</p>}
         {method === 'charsheet' ? <>
           <p className="small muted">One call to Qwen Image Edit 2511 with a pixel-art sprite-sheet LoRA draws a full sheet of 32×48 frames for 4 directions: 3 walk, 2 attack and 1 hurt frame each. You get the named 24-frame sheet plus a looping walk animation per direction.</p>
           <Field label="FPS"><input className="input mono" type="number" min={2} max={30} value={fps} onChange={(e) => setFps(Number(e.target.value))} /></Field>
@@ -270,7 +274,16 @@ function AiPanel({ a }: { a: AssetDetail }) {
           <Field label="Frames"><input className="input mono" type="number" min={2} max={24} value={frames} onChange={(e) => setFrames(Number(e.target.value))} /></Field>
           <Field label="FPS"><input className="input mono" type="number" min={2} max={30} value={fps} onChange={(e) => setFps(Number(e.target.value))} /></Field>
         </div>
-        <Field label="Model"><ModelPicker capability={method === 'video' ? 'animate' : 'edit'} value={modelId} onChange={setModelId} /></Field>
+        {method === 'frames' && (
+          <Field label="End pose (optional)">
+            <div className="row">
+              <button className="btn sm" onClick={() => setPickEnd(true)}>{endAssetId ? 'Change end pose' : 'Choose an end pose'}</button>
+              {endAssetId && <><img src={`/api/v1/assets/${endAssetId}/file`} alt="End pose" width={32} height={32} style={{ imageRendering: 'pixelated' }} /><button className="btn ghost sm" onClick={() => setEndAssetId(undefined)}>Remove</button></>}
+            </div>
+          </Field>
+        )}
+        {pickEnd && <AssetPicker projectId={a.projectId} max={1} initial={endAssetId ? [endAssetId] : []} title="Pick the end pose" onClose={() => setPickEnd(false)} onPick={(ids) => { setEndAssetId(ids[0]); setPickEnd(false); }} />}
+        <Field label="Model"><ModelPicker capability={method === 'video' || method === 'frames' ? 'animate' : 'edit'} filter={method === 'frames' ? (m) => !!m.frames && (!endAssetId || !!m.frames.keyframes) : method === 'video' ? (m) => !m.frames : undefined} value={modelId} onChange={setModelId} /></Field>
         </>}
       </>}
       {mode === 'removeBg' && <>

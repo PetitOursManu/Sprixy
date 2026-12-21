@@ -204,4 +204,12 @@ export const MIGRATIONS: string[] = [
     UNIQUE(user_id, provider, endpoint)
   );
   `,
+  /* 8 — per-user provider settings (e.g. the dollar value of a credit for providers billing in credits) */ `
+  CREATE TABLE provider_settings (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    settings_json TEXT NOT NULL DEFAULT '{}',
+    PRIMARY KEY (user_id, provider)
+  );
+  `,
 ];
