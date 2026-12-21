@@ -419,3 +419,42 @@ describe('tilesets', () => {
     expect(getPixel(iso.image, t0.col * 32 + 16, t0.row * 16 + 8)[2]).toBe(255);
   });
 });
+
+describe('ui kits', () => {
+  /** A framed component: 1 px dark outline, 1 px light bevel, flat centre. */
+  const framed = async (w: number, h: number, fill: [number, number, number]) => {
+    const { createImage, setPixel } = await import('../src/index.js');
+    const img = createImage(w, h, [...fill, 255]);
+    for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) {
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) setPixel(img, x, y, [20, 20, 30, 255]);
+      else if (x === 1 || y === 1) setPixel(img, x, y, [240, 240, 240, 255]);
+    }
+    return img;
+  };
+
+  it('estimates 9-slice borders and stretches them without touching the corners', async () => {
+    const { estimateNineSlice, renderNineSlice, getPixel } = await import('../src/index.js');
+    const b = await framed(30, 12, [90, 120, 200]);
+    const s = estimateNineSlice(b);
+    expect(s).toEqual({ left: 2, top: 2, right: 1, bottom: 1 });
+    const big = renderNineSlice(b, s, 90, 20);
+    expect([big.width, big.height]).toEqual([90, 20]);
+    expect(getPixel(big, 0, 0)).toEqual([20, 20, 30, 255]);
+    expect(getPixel(big, 1, 1)).toEqual([240, 240, 240, 255]);
+    expect(getPixel(big, 89, 19)).toEqual([20, 20, 30, 255]);
+    expect(getPixel(big, 45, 10)).toEqual([90, 120, 200, 255]);
+  });
+
+  it('slices a component sheet into parts, guesses groups and button states', async () => {
+    const { createImage, blit, sliceUiSheet } = await import('../src/index.js');
+    const sheet = createImage(160, 100);
+    // Row 1: three buttons of the same size (normal, hover, pressed). Row 2: a panel and an icon.
+    for (let i = 0; i < 3; i++) blit(sheet, await framed(36, 14, [90 + i * 30, 120, 200]), 4 + i * 44, 4);
+    blit(sheet, await framed(80, 50, [60, 60, 80]), 4, 40);
+    blit(sheet, await framed(12, 12, [200, 60, 60]), 120, 50);
+    const parts = sliceUiSheet(sheet);
+    expect(parts.map((p) => [p.group, p.state])).toEqual([['button', 'normal'], ['button', 'hover'], ['button', 'pressed'], ['panel', null], ['icon', null]]);
+    expect(parts[0]).toMatchObject({ name: 'button 1 normal', rect: { x: 4, y: 4, w: 36, h: 14 }, slice9: { left: 2, top: 2, right: 1, bottom: 1 } });
+    expect(parts[4].slice9).toBeNull();
+  });
+});

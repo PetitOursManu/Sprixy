@@ -2,7 +2,7 @@
 title: API REST
 description: Tous les endpoints, l'authentification, les spécifications de tâches, les webhooks et les outils de traitement gratuits — pour Mocky, Muse ou n'importe quel client.
 audience: [dev]
-source_hash: 1bc23ade03d3
+source_hash: 4329cc2d6f97
 ---
 
 La référence complète et toujours à jour est générée à partir des schémas du serveur : **`/api/docs`** (Swagger UI)
@@ -128,6 +128,21 @@ Le budget et la limite quotidienne de tâches sont vérifiés pour toute la sér
 prix inconnu demande `maxCostUsd` pour toute la série (`409 COST_UNKNOWN`). Chaque animation est une génération avec
 `batch_id` = l'identifiant de la série. Les animations Pixel Engine v1.1 / Frame Engine partent par lots de 2 à 10
 (`/animate-batch` : 20 crédits pour la première tâche, facturée même en cas d'échec, 12 pour les autres).
+
+## Kits d'interface {#ui-kits}
+
+| Endpoint | Rôle |
+| --- | --- |
+| `POST /api/v1/ui-kits` | `{ projectId, name, brief, mockups: 0–4, modelId?, maxCostUsd? }` : démarrer un kit et générer des maquettes (0 : partir de votre propre planche) |
+| `GET /api/v1/projects/:id/ui-kits` · `GET /api/v1/ui-kits/:id` | Les kits ; pour un kit : `step` (`mockups`, `sheet`, `review`, `final`), maquettes, planche, `parts`, `jobs` |
+| `POST /api/v1/ui-kits/:id/mockups` | D'autres maquettes `{ count }` |
+| `POST /api/v1/ui-kits/:id/choose` | `{ assetId }` : dessiner les composants de cette maquette sur une planche (payant), puis la découper en parties |
+| `POST /api/v1/ui-kits/:id/sheet` | `{ assetId }` : utiliser votre propre planche de composants (gratuit) |
+| `POST /api/v1/ui-kits/:id/slice` | Redécouper la planche (`mergeDistance`, `minArea` ; efface les modifications) |
+| `PUT /api/v1/ui-kits/:id/parts` | `{ parts: [{ id, name, group, state: normal\|hover\|pressed\|disabled\|null, rect: {x,y,w,h}, slice9: {left,top,right,bottom}\|null }] }` ; les rectangles restent dans la planche et les bords laissent un centre |
+| `POST /api/v1/ui-kits/:id/finalize` | Asset final du kit (une image par partie nommée) |
+| `GET /api/v1/ui-kits/:id/export?format=json\|godot\|unity` | ZIP : PNG + manifeste + un PNG par partie / `StyleBoxTexture` par partie + `Theme` / bords des sprites dans le `.meta` |
+| `POST /api/v1/ui-kits/:id/estimate` | `{ stage: mockups\|sheet, count }` |
 
 ## Webhooks
 

@@ -25,6 +25,7 @@ import { modelRoutes } from './routes/models.js';
 import { comfyRoutes } from './routes/comfy.js';
 import { seriesRoutes } from './routes/series.js';
 import { presetRoutes } from './routes/presets.js';
+import { uikitRoutes } from './routes/uikits.js';
 
 export async function buildApp(opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
   const app = Fastify({
@@ -90,6 +91,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await app.register(comfyRoutes);
   await app.register(seriesRoutes);
   await app.register(presetRoutes);
+  await app.register(uikitRoutes);
   await app.register(accountRoutes);
   await app.register(exportRoutes);
   await app.register(tilesetRoutes);

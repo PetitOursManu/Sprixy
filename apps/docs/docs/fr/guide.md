@@ -2,7 +2,7 @@
 title: Guide d'utilisation
 description: Projets, direction artistique, génération, bibliothèque, édition, animation, autotiles et exports.
 audience: [user]
-source_hash: 72941b297f6d
+source_hash: 5bdc9941d3bd
 ---
 
 ## Projets et direction artistique
@@ -140,6 +140,25 @@ montre les tuiles placées avec les mêmes règles de voisinage que les moteurs,
 se voient avant l'export. L'export Godot inclut un TileSet avec terrains ; les exports Phaser et ZIP, un tileset Tiled
 (`.tsx`) avec un wangset (sauf pour les jeux isométriques, dont Sprixy ne peut pas vérifier les coins dans Tiled : le
 tileset déclare la grille isométrique et vous réglez les terrains dans Tiled).
+
+## Kits d'interface {#ui-kits}
+
+L'onglet **UI kits** d'un projet transforme une description en kit d'interface pour un jeu, en cinq étapes :
+
+1. **Description** — à quoi sert l'interface et son style (« menu principal et inventaire de RPG fantastique, bois
+   sculpté »).
+2. **Maquettes** — des écrans de jeu complets parmi lesquels choisir (autant que vous voulez). Vous avez déjà une
+   planche de composants ? Partez-en directement, gratuitement.
+3. **Composants** — un modèle d'édition dessine les composants de la maquette choisie (boutons dans leurs états
+   normal, survol, pressé et désactivé, panneaux, barres, icônes…) isolés sur une planche, verrouillés sur les
+   couleurs de la maquette.
+4. **Revue** — Sprixy découpe la planche en parties (chaque zone opaque connexe), devine le groupe de chaque partie,
+   les états des boutons et les bords 9-slice. Cliquez sur une partie pour modifier son nom, son groupe, son état, son
+   rectangle et ses bords (avec un aperçu étiré), faites-la glisser pour la déplacer, dessinez-en de nouvelles,
+   supprimez les mauvaises.
+5. **Export** — **PNG + JSON** (planche, un PNG par partie, manifeste), **Godot** (un `StyleBoxTexture` par partie
+   avec ses marges 9-slice et un `Theme` pour les états des boutons et le panneau) ou **Unity** (sprites avec leurs
+   bords, pour une Image de type *Sliced*).
 
 ## Exporter
 

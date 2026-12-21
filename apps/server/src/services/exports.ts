@@ -340,21 +340,23 @@ detect_3d/compress_to=0
 `;
 
 /** Unity .meta with Point filtering, no compression, Multiple sprite mode and sprite rects (Y-up). */
-function unityMeta(a: Loaded, scale: number, ppu: number): string {
+/** A sprite of a Unity "Multiple" texture: rect in image pixels (top-left origin), optional 9-slice border. */
+export interface UnitySprite { name: string; x: number; y: number; w: number; h: number; border?: { left: number; bottom: number; right: number; top: number }; pivotBottom?: boolean }
+
+/** Unity TextureImporter .meta: Point filtering, no compression, Sprite Mode Multiple with these sprites. */
+export function unitySpriteSheetMeta(sprites: UnitySprite[], imageHeight: number, ppu: number): string {
   const guid = randomBytes(16).toString('hex');
-  const fr = scaledFrames(a, scale);
-  const H = a.image.height * scale;
-  const sprites = fr.map((f, i) => `    - serializedVersion: 2
-      name: ${a.name}_${i}
+  const list = sprites.map((f, i) => `    - serializedVersion: 2
+      name: ${f.name}
       rect:
         serializedVersion: 2
-        x: ${f.rect.x}
-        y: ${H - f.rect.y - f.rect.h}
-        width: ${f.rect.w}
-        height: ${f.rect.h}
-      alignment: 7
-      pivot: {x: 0.5, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
+        x: ${f.x}
+        y: ${imageHeight - f.y - f.h}
+        width: ${f.w}
+        height: ${f.h}
+      alignment: ${f.pivotBottom === false ? 0 : 7}
+      pivot: {x: 0.5, y: ${f.pivotBottom === false ? 0.5 : 0}}
+      border: {x: ${f.border?.left ?? 0}, y: ${f.border?.bottom ?? 0}, z: ${f.border?.right ?? 0}, w: ${f.border?.top ?? 0}}
       outline: []
       physicsShape: []
       tessellationDetail: 0
@@ -411,11 +413,17 @@ TextureImporter:
   spriteSheet:
     serializedVersion: 2
     sprites:
-${sprites}
+${list}
   userData:
   assetBundleName:
   assetBundleVariant:
 `;
+}
+
+
+function unityMeta(a: Loaded, scale: number, ppu: number): string {
+  const fr = scaledFrames(a, scale);
+  return unitySpriteSheetMeta(fr.map((f, i) => ({ name: `${a.name}_${i}`, x: f.rect.x, y: f.rect.y, w: f.rect.w, h: f.rect.h })), a.image.height * scale, ppu);
 }
 
 function phaserAnims(a: Loaded, atlasKey: string) {

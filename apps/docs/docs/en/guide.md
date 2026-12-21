@@ -130,6 +130,22 @@ as the engines, so seams or a wrong corner show up before you export. The Godot 
 terrains; the Phaser and ZIP exports a Tiled tileset (`.tsx`) with a wangset (not for isometric sets, whose Tiled
 corners Sprixy cannot check: the tileset declares the isometric grid and you set the terrains in Tiled).
 
+## UI kits {#ui-kits}
+
+The **UI kits** tab of a project turns a brief into an interface kit for a game, in five steps:
+
+1. **Brief** — what the interface is for and its look ("fantasy RPG main menu and inventory, carved wood").
+2. **Mockups** — whole game screens to choose from (as many as you want). Already have a sheet of components? Start
+   from it instead, for free.
+3. **Components** — an edit model draws the chosen mockup's components (buttons in their normal, hover, pressed and
+   disabled states, panels, bars, icons…) isolated on one sheet, locked to the mockup's colors.
+4. **Review** — Sprixy cuts the sheet into parts (every connected opaque zone), guesses each part's group, button
+   states and 9-slice borders. Click a part to edit its name, group, state, rectangle and borders (with a stretched
+   preview), drag to move it, draw new parts, delete wrong ones.
+5. **Export** — **PNG + JSON** (sheet, one PNG per part, manifest), **Godot** (a `StyleBoxTexture` per part with its
+   9-slice margins and a `Theme` for the button states and the panel) or **Unity** (sprites with their borders, for an
+   Image of type *Sliced*).
+
 ## Export
 
 | Format | Contents |

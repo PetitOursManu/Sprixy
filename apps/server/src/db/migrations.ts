@@ -279,4 +279,23 @@ export const MIGRATIONS: string[] = [
   /* 12 — draft assets: results shown as a preview until you accept them (reskin) */ `
   ALTER TABLE assets ADD COLUMN draft INTEGER NOT NULL DEFAULT 0;
   `,
+  /* 13 — UI kits: brief → mockups → component sheet → parts (rects, names, groups, states, 9-slice) → final kit */ `
+  CREATE TABLE ui_kits (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    brief TEXT NOT NULL DEFAULT '',
+    step TEXT NOT NULL,
+    mockup_asset_ids TEXT NOT NULL DEFAULT '[]',
+    chosen_mockup_id TEXT,
+    sheet_asset_id TEXT,
+    parts_json TEXT NOT NULL DEFAULT '[]',
+    generation_ids TEXT NOT NULL DEFAULT '{}',
+    final_asset_id TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX idx_ui_kits_project ON ui_kits(project_id);
+  `,
 ];

@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { SprixyClient, SprixyError, type Asset, type Generation, type AnimationSeries } from '@sprixy/client';
+import { SprixyClient, SprixyError, type Asset, type Generation, type AnimationSeries, type UiKit } from '@sprixy/client';
 
 export interface SprixyMcpOptions {
   /** Allow tools to write exported files to the local disk (stdio mode only). */
@@ -456,6 +456,81 @@ export function createSprixyMcpServer(client: SprixyClient, opts: SprixyMcpOptio
     const a = (await client.request('POST', '/api/v1/tilesets', body)) as Asset;
     const terrain = (a.meta as { terrain?: { tiles: unknown[]; tileWidth: number; tileHeight: number } }).terrain;
     return { content: [json({ id: a.id, name: a.name, type: body.type, size: `${a.width}x${a.height}`, tiles: terrain?.tiles.length, tile: terrain ? `${terrain.tileWidth}x${terrain.tileHeight}` : undefined }), ...(await previews([a], 1))] };
+  }));
+
+  // ── UI kits ──
+  const kitSummary = (k: UiKit) => ({
+    id: k.id, name: k.name, step: k.step, mockups: k.mockups.map((m) => m.assetId), chosenMockupId: k.chosenMockupId,
+    sheet: k.sheet ? { assetId: k.sheet.assetId, size: `${k.sheet.width}x${k.sheet.height}` } : null, jobs: k.jobs, finalAssetId: k.finalAssetId,
+    parts: k.parts.map((p) => ({ id: p.id, name: p.name, group: p.group, state: p.state, rect: p.rect, slice9: p.slice9 })),
+  });
+  async function waitKit(k: UiKit, stage: 'mockups' | 'sheet', wait: boolean) {
+    let cur = k;
+    const deadline = Date.now() + 20 * 60_000;
+    while (wait && cur.jobs[stage] && (cur.jobs[stage]!.status === 'queued' || cur.jobs[stage]!.status === 'running') && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 2000));
+      cur = await client.getUiKit(cur.id);
+    }
+    const ids = stage === 'mockups' ? cur.mockups.map((m) => m.assetId) : cur.sheet ? [cur.sheet.assetId] : [];
+    const assets = await Promise.all(ids.slice(-4).map((id) => client.getAsset(id)));
+    return { content: [json(kitSummary(cur)), ...(await previews(assets))], isError: cur.jobs[stage]?.status === 'failed' };
+  }
+
+  server.registerTool('sprixy_ui_kit_create', {
+    title: 'Start a UI kit',
+    description: 'Start a game UI kit from a brief ("fantasy RPG inventory and main menu, carved wood and gold"): generates whole-screen mockups to choose from (paid; mockups: 0 to start from your own component sheet with sprixy_ui_kit_use_sheet). Next: sprixy_ui_kit_choose.',
+    inputSchema: { projectId: z.string(), name: z.string(), brief: z.string(), mockups: z.number().int().min(0).max(4).optional(), modelId: z.string().optional(), maxCostUsd, wait: z.boolean().optional() },
+  }, guard(async ({ wait, ...body }) => waitKit(await client.createUiKit(body), 'mockups', wait !== false)));
+
+  server.registerTool('sprixy_ui_kit_choose', {
+    title: 'Choose a UI mockup',
+    description: 'Choose the mockup to keep (asset id from sprixy_ui_kit_create): an edit model draws its components (buttons with states, panels, bars, icons…) isolated on one sheet, which Sprixy cuts into parts (paid). Next: review the parts, then sprixy_ui_kit_finalize.',
+    inputSchema: { kitId: z.string(), assetId: z.string(), modelId: z.string().optional(), maxCostUsd, wait: z.boolean().optional() },
+  }, guard(async ({ kitId, wait, ...body }) => waitKit(await client.chooseUiKitMockup(kitId, body), 'sheet', wait !== false)));
+
+  server.registerTool('sprixy_ui_kit_use_sheet', {
+    title: 'Use your own UI sheet',
+    description: 'Use a component sheet you made (an asset with a transparent background, e.g. imported with sprixy_import_image): it is cut into parts (connected opaque zones) for free.',
+    inputSchema: { kitId: z.string(), assetId: z.string() },
+  }, guard(async ({ kitId, assetId }) => ({ content: [json(kitSummary(await client.useUiKitSheet(kitId, assetId)))] })));
+
+  server.registerTool('sprixy_ui_kit_get', {
+    title: 'Get a UI kit',
+    description: 'Step, mockups, sheet, jobs and parts (rectangles, names, groups, states, 9-slice borders) of a UI kit.',
+    inputSchema: { kitId: z.string() },
+  }, guard(async ({ kitId }) => ({ content: [json(kitSummary(await client.getUiKit(kitId)))] })));
+
+  server.registerTool('sprixy_ui_kit_update_parts', {
+    title: 'Edit UI kit parts',
+    description: 'Replace the parts of a UI kit after review: fix rectangles (x, y, w, h on the sheet), names, groups, states (normal | hover | pressed | disabled | null) and 9-slice borders ({left, top, right, bottom} or null). Send the whole list.',
+    inputSchema: {
+      kitId: z.string(),
+      parts: z.array(z.object({
+        id: z.string(), name: z.string(), group: z.string(), state: z.enum(['normal', 'hover', 'pressed', 'disabled']).nullable(),
+        rect: z.object({ x: z.number().int(), y: z.number().int(), w: z.number().int(), h: z.number().int() }),
+        slice9: z.object({ left: z.number().int(), top: z.number().int(), right: z.number().int(), bottom: z.number().int() }).nullable(),
+      })),
+    },
+  }, guard(async ({ kitId, parts }) => ({ content: [json(kitSummary(await client.saveUiKitParts(kitId, { parts })))] })));
+
+  server.registerTool('sprixy_ui_kit_finalize', {
+    title: 'Finalize a UI kit',
+    description: 'Create the final kit asset (one frame per named part). Then export it with sprixy_ui_kit_export.',
+    inputSchema: { kitId: z.string() },
+  }, guard(async ({ kitId }) => ({ content: [json(kitSummary(await client.finalizeUiKit(kitId)))] })));
+
+  server.registerTool('sprixy_ui_kit_export', {
+    title: 'Export a UI kit',
+    description: 'Export a UI kit as json (sheet PNG + manifest + one PNG per part), godot (a StyleBoxTexture per part with its 9-slice margins + a Theme for button states and panels) or unity (sheet .meta with sprite borders). In local (stdio) mode pass outputDir to write the ZIP to disk.',
+    inputSchema: { kitId: z.string(), format: z.enum(['json', 'godot', 'unity']), outputDir: z.string().optional() },
+  }, guard(async ({ kitId, format, outputDir }) => {
+    const f = await client.download(`/api/v1/ui-kits/${encodeURIComponent(kitId)}/export?format=${format}`);
+    const filename = f.filename ?? `${kitId}_${format}.zip`;
+    if (outputDir && opts.allowFileWrite && opts.writeFile) {
+      const p = await opts.writeFile(`${outputDir.replace(/[\\/]+$/, '')}/${filename}`, f.data);
+      return { content: [text(`Exported ${filename} (${f.data.length} bytes) to ${p}`)] };
+    }
+    return { content: [text(`Exported ${filename} (${f.data.length} bytes)`), { type: 'resource', resource: { uri: `sprixy://exports/${filename}`, blob: b64(f.data), mimeType: 'application/zip' } }] };
   }));
 
   // ── Export ──
