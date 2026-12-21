@@ -65,6 +65,7 @@ directly to disk (`outputDir`); set `SPRIXY_MCP_ALLOW_WRITE=false` to disable th
 | `sprixy_import_image` | free | Import + optional pixel-art conversion |
 | `sprixy_process_asset` | free | Deterministic processing pipeline |
 | `sprixy_slice_spritesheet` | free | Slice & align frames |
+| `sprixy_build_tileset` | free | Wang 16, dual-grid, blob-47, platformer or isometric tileset from two textures |
 | `sprixy_build_autotile` | free | 16-tile Wang terrain set from two textures |
 | `sprixy_export_asset` | free | PNG / GIF / WebP / spritesheet / ZIP / Godot / Unity / Phaser |
 

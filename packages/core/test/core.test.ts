@@ -348,3 +348,74 @@ describe('reskin', () => {
     expect(getPixel(free, 8, 4)[3]).toBe(0); // leak removed
   });
 });
+
+describe('tilesets', () => {
+  const tex = async (c: [number, number, number]) => { const { createImage } = await import('../src/index.js'); return createImage(8, 8, [...c, 255] as [number, number, number, number]); };
+
+  it('has the 47 blob tiles and resolves neighbours', async () => {
+    const { BLOB_MASKS, normalizeBlob, resolveBlobTiles, BLOB } = await import('../src/index.js');
+    expect(BLOB_MASKS).toHaveLength(47);
+    expect(normalizeBlob(BLOB.NE)).toBe(0);
+    expect(normalizeBlob(BLOB.N | BLOB.E | BLOB.NE)).toBe(BLOB.N | BLOB.E | BLOB.NE);
+    // 3x3 square of upper terrain in a 5x5 map: the centre is the full tile, corners the outer corners.
+    const cells = [0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0];
+    const r = resolveBlobTiles(cells, 5, 5);
+    expect(r[12]).toBe(BLOB_MASKS.indexOf(255));
+    expect(r[6]).toBe(BLOB_MASKS.indexOf(BLOB.E | BLOB.S | BLOB.SE));
+    expect(r[0]).toBe(47);
+    expect(resolveBlobTiles(cells, 5, 5, 'platform')[0]).toBe(-1);
+  });
+
+  it('draws seamless blob tiles: shared borders match for every valid neighbour pair', async () => {
+    const { buildBlobTileset, BLOB_MASKS, resolveBlobTiles } = await import('../src/index.js');
+    const T = 16;
+    const set = buildBlobTileset(await tex([40, 120, 60]), await tex([200, 180, 90]), { tileSize: T, seed: 3, edge: false });
+    expect(set.tiles).toHaveLength(48);
+    expect([set.image.width, set.image.height]).toEqual([T * 8, T * 6]);
+    // Every real placement of a tile A above a tile B (enumerated on a 3x4 cell grid): the pixels on both sides of
+    // their shared border must agree (upper on one side ⇔ upper on the other), all along the border.
+    const pairs = new Set<string>();
+    for (let bits = 0; bits < 1024; bits++) {
+      const cells: number[] = [];
+      let k = 0;
+      for (let i = 0; i < 12; i++) cells.push(i === 4 || i === 7 ? 1 : (bits >> k++) & 1);
+      const r = resolveBlobTiles(cells, 3, 4);
+      pairs.add(`${r[4]},${r[7]}`);
+    }
+    const row = (i: number, y: number) => { const t = set.tiles[i]; return Array.from({ length: T }, (_, x) => set.image.data[((t.row * T + y) * set.image.width + t.col * T + x) * 4] === 200); };
+    for (const p of pairs) {
+      const [ia, ib] = p.split(',').map(Number);
+      expect(row(ia, T - 1), `tiles ${BLOB_MASKS[ia]} over ${BLOB_MASKS[ib]}`).toEqual(row(ib, 0));
+    }
+    expect(pairs.size).toBeGreaterThan(50);
+  });
+
+  it('platform tiles put ground on air with a surface on open tops', async () => {
+    const { buildBlobTileset, BLOB_MASKS, BLOB, getPixel } = await import('../src/index.js');
+    const T = 16;
+    const set = buildBlobTileset(await tex([120, 80, 40]), await tex([60, 180, 60]), { tileSize: T, mode: 'platform' });
+    expect(set.tiles).toHaveLength(47);
+    const top = set.tiles[BLOB_MASKS.indexOf(BLOB.E | BLOB.S | BLOB.W | BLOB.SE | BLOB.SW)];
+    const px = (x: number, y: number) => getPixel(set.image, top.col * T + x, top.row * T + y);
+    expect(px(8, 1)[1]).toBeGreaterThan(150); // surface (green) on top
+    expect(px(8, 12)[0]).toBeGreaterThan(100); // ground (brown) below
+    const isolated = set.tiles[BLOB_MASKS.indexOf(0)];
+    expect(getPixel(set.image, isolated.col * T, isolated.row * T)[3]).toBe(0); // rounded corner is air
+  });
+
+  it('resolves dual-grid corners and projects corner tiles to isometric diamonds', async () => {
+    const { resolveCornerTiles, buildIsoCornerTileset, getPixel } = await import('../src/index.js');
+    // 2x1 cells; vertices 3x2: only the top-right vertex is upper.
+    expect(resolveCornerTiles([0, 0, 1, 0, 0, 0], 2, 1)).toEqual([0, 2]);
+    const iso = buildIsoCornerTileset(await tex([0, 0, 255]), await tex([255, 0, 0]), { tileSize: 16 });
+    expect([iso.tileWidth, iso.tileHeight]).toEqual([32, 16]);
+    expect([iso.image.width, iso.image.height]).toEqual([128, 64]);
+    // Diamond: corners of the tile box are transparent, the centre is painted.
+    expect(getPixel(iso.image, 0, 0)[3]).toBe(0);
+    expect(getPixel(iso.image, 16, 8)[3]).toBe(255);
+    // Tile 15 (all upper) is red at its centre, tile 0 (all lower) is blue.
+    const t15 = iso.tiles[15], t0 = iso.tiles[0];
+    expect(getPixel(iso.image, t15.col * 32 + 16, t15.row * 16 + 8)[0]).toBe(255);
+    expect(getPixel(iso.image, t0.col * 32 + 16, t0.row * 16 + 8)[2]).toBe(255);
+  });
+});

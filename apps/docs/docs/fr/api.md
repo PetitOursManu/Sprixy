@@ -2,7 +2,7 @@
 title: API REST
 description: Tous les endpoints, l'authentification, les spécifications de tâches, les webhooks et les outils de traitement gratuits — pour Mocky, Muse ou n'importe quel client.
 audience: [dev]
-source_hash: 034660d3b5eb
+source_hash: 1bc23ade03d3
 ---
 
 La référence complète et toujours à jour est générée à partir des schémas du serveur : **`/api/docs`** (Swagger UI)
@@ -186,7 +186,7 @@ Vue en lecture seule des projets partagés avec des applications (Mocky…), pou
 | `POST /api/v1/assets/:id/process` | Chaîne de traitement sur un asset : `preview`, `replace` ou `new` (variante). |
 | `POST /api/v1/assets/:id/slice` | Découpage de planche de sprites (grille / auto) + alignement des images. |
 | `POST /api/v1/animations` | Construire une animation à partir de plusieurs assets. |
-| `POST /api/v1/tilesets/wang` | Jeu d'autotiles de coins Wang de 16 tuiles à partir de deux assets de texture (`lowerAssetId`, `upperAssetId`, `tileSize`, `seed`, `roughness`, `edge` ; `preview: true` renvoie un URI data). |
+| `POST /api/v1/tilesets` | Tileset à partir de deux assets de texture : `type` wang16\|dualgrid\|blob47\|platform\|isometric, `lowerAssetId`, `upperAssetId`, `lowerName`, `upperName`, `tileSize`, `seed`, `roughness`, `edge` ; `preview: true` renvoie un URI data et la correspondance des tuiles (`terrain`). Le `meta.terrain` de l'asset pilote les exports Godot et Tiled. `POST /api/v1/tilesets/wang` fait la même chose avec `type: wang16`. |
 | `GET /api/v1/datasets/:id/export` | ZIP du jeu de données pour l'entraînement de LoRA externe (images + légendes + metadata.jsonl). |
 | `POST /api/v1/assets/batch` | Actions groupées : tag / favori / déplacement / collection / suppression / traitement. |
 | `GET /api/v1/meta` | Opérations de traitement avec leurs paramètres, préréglages de palette, types, formats d'export. |

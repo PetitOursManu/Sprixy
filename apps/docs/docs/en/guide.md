@@ -111,10 +111,24 @@ opacity, frames with onion skin and timing, the project palette, and undo histor
 
 ![The pixel editor](../assets/editor.jpg)
 
-## Autotiles
+## Tilesets {#tilesets}
 
-In the library, **Autotile** builds a 16-tile [[Wang|wang]] corner set from two textures (for example grass and dirt),
-for free. The Godot export includes a TileSet with terrains, the Phaser and ZIP exports a Tiled wangset.
+In the library, **Tileset** builds a tileset from two textures (for example grass and dirt), for free and
+deterministically. Five types:
+
+| Type | Tiles | Use |
+| --- | --- | --- |
+| Wang 16 | 16 corner tiles | The standard terrain set (Godot *Match Corners*, Tiled corner wangset) |
+| Dual grid | the same 16 pieces | Paint world cells, display tiles sit on their corners; the Godot export adds `dual_grid.gd` |
+| Blob 47 | 47 tiles (corners and sides) | Top-down maps with every outline (Godot *Match Corners and Sides*, Tiled mixed wangset) |
+| Platformer | 47 tiles | Side view: ground (lower texture) on transparent air with a surface (upper texture) on open tops |
+| Isometric | 16 corner tiles on 2:1 diamonds | Isometric maps (Godot isometric tile shape) |
+
+Borders always line up: the transition noise vanishes on tile edges. The **paintable preview** under the sheet lets
+you paint terrain on a grid (click: upper, right click: lower) and shows the tiles placed by the same neighbour rules
+as the engines, so seams or a wrong corner show up before you export. The Godot export includes a TileSet with
+terrains; the Phaser and ZIP exports a Tiled tileset (`.tsx`) with a wangset (not for isometric sets, whose Tiled
+corners Sprixy cannot check: the tileset declares the isometric grid and you set the terrains in Tiled).
 
 ## Export
 

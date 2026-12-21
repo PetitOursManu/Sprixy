@@ -178,7 +178,7 @@ Read-only view of the projects shared with apps (Mocky…), for catalog tokens (
 | `POST /api/v1/assets/:id/process` | Pipeline on an asset: `preview`, `replace`, or `new` (variant). |
 | `POST /api/v1/assets/:id/slice` | Spritesheet slicing (grid / auto) + frame alignment. |
 | `POST /api/v1/animations` | Build an animation from several assets. |
-| `POST /api/v1/tilesets/wang` | 16-tile Wang corner autotile set from two texture assets (`lowerAssetId`, `upperAssetId`, `tileSize`, `seed`, `roughness`, `edge`; `preview: true` returns a data URI). |
+| `POST /api/v1/tilesets` | Tileset from two texture assets: `type` wang16\|dualgrid\|blob47\|platform\|isometric, `lowerAssetId`, `upperAssetId`, `lowerName`, `upperName`, `tileSize`, `seed`, `roughness`, `edge`; `preview: true` returns a data URI and the tile mapping (`terrain`). The asset's `meta.terrain` drives the Godot and Tiled exports. `POST /api/v1/tilesets/wang` is the same with `type: wang16`. |
 | `GET /api/v1/datasets/:id/export` | Dataset ZIP for external LoRA training (images + captions + metadata.jsonl). |
 | `POST /api/v1/assets/batch` | Batch tag / favorite / move / collection / delete / process. |
 | `GET /api/v1/meta` | Processing ops with parameters, palette presets, kinds, export formats. |

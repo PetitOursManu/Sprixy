@@ -32,7 +32,9 @@ interface Loaded {
   frames: Frame[] | null;
   fps: number;
   tileSize?: number;
-  wang?: WangMeta;
+  /** Tile size of tilesets (width and height differ for isometric sets). */
+  tile: { w: number; h: number };
+  terrain?: TerrainMeta;
 }
 
 async function load(userId: string, id: string, opts: ExportOptions): Promise<Loaded> {
@@ -45,7 +47,11 @@ async function load(userId: string, id: string, opts: ExportOptions): Promise<Lo
     frames: dto.frames,
     fps: opts.fps ?? (typeof dto.meta.fps === 'number' ? dto.meta.fps : 10),
     tileSize: opts.tileSize ?? (typeof dto.meta.tileSize === 'number' ? dto.meta.tileSize : undefined),
-    wang: (dto.meta.wang as WangMeta | undefined) ?? undefined,
+    ...(() => {
+      const size = opts.tileSize ?? (typeof dto.meta.tileSize === 'number' ? dto.meta.tileSize : 16);
+      const terrain = terrainOf(dto.meta, size);
+      return { terrain, tile: { w: terrain?.tileWidth ?? size, h: terrain?.tileHeight ?? size } };
+    })(),
   };
 }
 
@@ -130,83 +136,187 @@ function avgColor(img: RGBAImage, x0: number, y0: number, w: number, h: number):
   return n ? [r / n, g / n, b / n] : [128, 128, 128];
 }
 
-/** Godot 4 TileSet. With Wang metadata, adds a "Match Corners" terrain set so TileMapLayer terrain painting works. */
-function godotTileSet(texPath: string, img: RGBAImage, tile: number, wang?: WangMeta): string {
-  const cols = Math.floor(img.width / tile), rows = Math.floor(img.height / tile);
+/** Terrain layout of a tileset: which terrain each tile's corners (and sides) touch, for engine autotiling. */
+export interface TerrainMeta {
+  /** corner: 4 corners (Wang 16, dual-grid, isometric). blob: corners and sides (blob-47, platformer). */
+  type: 'corner' | 'blob';
+  layout: 'wang16' | 'dualgrid' | 'isometric' | 'blob47' | 'platform';
+  shape: 'square' | 'isometric';
+  /** [lower, upper]; a platformer set has one terrain (the ground; empty cells are air). */
+  terrains: string[];
+  tiles: { index: number; col: number; row: number; corners?: { nw: 0 | 1; ne: 0 | 1; sw: 0 | 1; se: 0 | 1 }; mask?: number; center: 0 | 1 }[];
+  columns: number;
+  rows: number;
+  tileWidth: number;
+  tileHeight: number;
+}
+
+/** Terrain metadata of an asset: the new `terrain` field, or the older corner `wang` field converted. */
+export function terrainOf(meta: Record<string, unknown>, tile: number): TerrainMeta | undefined {
+  if (meta.terrain && typeof meta.terrain === 'object') return meta.terrain as TerrainMeta;
+  const w = meta.wang as WangMeta | undefined;
+  if (!w) return undefined;
+  return {
+    type: 'corner', layout: 'wang16', shape: 'square', terrains: w.terrains, columns: w.columns, rows: Math.ceil(w.tiles.length / w.columns), tileWidth: tile, tileHeight: tile,
+    tiles: w.tiles.map((t) => ({ ...t, center: (t.corners.nw + t.corners.ne + t.corners.sw + t.corners.se >= 2 ? 1 : 0) as 0 | 1 })),
+  };
+}
+
+const BIT = { N: 1, NE: 2, E: 4, SE: 8, S: 16, SW: 32, W: 64, NW: 128 };
+
+/** Peering bits of a tile, as Godot names them, with the terrain on each (null = empty / no terrain). */
+function peering(t: TerrainMeta['tiles'][number], terrain: TerrainMeta): [string, number | null][] {
+  if (terrain.type === 'corner' && t.corners) {
+    const c = t.corners;
+    return terrain.shape === 'isometric'
+      ? [['top_corner', c.nw], ['right_corner', c.ne], ['bottom_corner', c.se], ['left_corner', c.sw]]
+      : [['top_left_corner', c.nw], ['top_right_corner', c.ne], ['bottom_left_corner', c.sw], ['bottom_right_corner', c.se]];
+  }
+  const m = t.mask ?? -1;
+  const on = (bit: number) => m !== -1 && (m & bit) !== 0;
+  const platform = terrain.layout === 'platform';
+  // Blob terrain: a present neighbour is upper (1), an absent one lower (0). Platformer: present = ground (0), absent = empty.
+  const v = (bit: number): number | null => (platform ? (on(bit) ? 0 : null) : on(bit) ? 1 : 0);
+  return [
+    ['top_side', v(BIT.N)], ['right_side', v(BIT.E)], ['bottom_side', v(BIT.S)], ['left_side', v(BIT.W)],
+    ['top_left_corner', v(BIT.NW)], ['top_right_corner', v(BIT.NE)], ['bottom_left_corner', v(BIT.SW)], ['bottom_right_corner', v(BIT.SE)],
+  ];
+}
+
+/**
+ * Godot 4 TileSet. With terrain metadata, adds a terrain set (Match Corners for corner sets, Match Corners and Sides for
+ * blob and platformer sets) so TileMapLayer terrain painting works; isometric sets use the isometric tile shape.
+ */
+function godotTileSet(texPath: string, img: RGBAImage, tileW: number, tileH: number, terrain?: TerrainMeta): string {
+  const cols = Math.floor(img.width / tileW), rows = Math.floor(img.height / tileH);
   const tiles: string[] = [];
   for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-    const t = crop(img, { x: x * tile, y: y * tile, w: tile, h: tile });
+    const t = crop(img, { x: x * tileW, y: y * tileH, w: tileW, h: tileH });
     let any = false;
     for (let i = 3; i < t.data.length; i += 4) if (t.data[i]) { any = true; break; }
     if (!any) continue;
     tiles.push(`${x}:${y}/0 = 0`);
-    const w = wang?.tiles.find((wt) => wt.col === x && wt.row === y);
-    if (w) {
-      const c = w.corners;
-      const center = c.nw + c.ne + c.sw + c.se >= 2 ? 1 : 0;
-      tiles.push(
-        `${x}:${y}/0/terrain_set = 0`,
-        `${x}:${y}/0/terrain = ${center}`,
-        `${x}:${y}/0/terrains_peering_bit/top_left_corner = ${c.nw}`,
-        `${x}:${y}/0/terrains_peering_bit/top_right_corner = ${c.ne}`,
-        `${x}:${y}/0/terrains_peering_bit/bottom_left_corner = ${c.sw}`,
-        `${x}:${y}/0/terrains_peering_bit/bottom_right_corner = ${c.se}`,
-      );
+    const tt = terrain?.tiles.find((w) => w.col === x && w.row === y);
+    if (tt && terrain) {
+      const platform = terrain.layout === 'platform';
+      tiles.push(`${x}:${y}/0/terrain_set = 0`, `${x}:${y}/0/terrain = ${platform ? 0 : tt.center}`);
+      for (const [name, value] of peering(tt, terrain)) if (value !== null) tiles.push(`${x}:${y}/0/terrains_peering_bit/${name} = ${value}`);
     }
   }
-  let terrain = '';
-  if (wang) {
-    const full = (v: 0 | 1) => wang.tiles.find((t) => t.corners.nw === v && t.corners.ne === v && t.corners.sw === v && t.corners.se === v);
+  let terrainSet = '';
+  if (terrain) {
+    const full = (v: 0 | 1) => terrain.tiles.find((t) => (terrain.type === 'corner' ? t.corners && t.corners.nw === v && t.corners.ne === v && t.corners.sw === v && t.corners.se === v : v === 1 ? t.mask === 255 : t.mask === -1));
     const color = (v: 0 | 1) => {
       const t = full(v);
-      const [r, g, b] = t ? avgColor(img, t.col * tile, t.row * tile, tile, tile) : [128, 128, 128];
+      const [r, g, b] = t ? avgColor(img, t.col * tileW, t.row * tileH, tileW, tileH) : [128, 128, 128];
       return `Color(${(r / 255).toFixed(3)}, ${(g / 255).toFixed(3)}, ${(b / 255).toFixed(3)}, 1)`;
     };
-    terrain = `terrain_set_0/mode = 1
-terrain_set_0/terrain_0/name = "${wang.terrains[0]}"
-terrain_set_0/terrain_0/color = ${color(0)}
-terrain_set_0/terrain_1/name = "${wang.terrains[1]}"
-terrain_set_0/terrain_1/color = ${color(1)}
-`;
+    // Godot terrain modes: 0 = match corners and sides, 1 = match corners.
+    terrainSet = `terrain_set_0/mode = ${terrain.type === 'corner' ? 1 : 0}\n`;
+    if (terrain.layout === 'platform') terrainSet += `terrain_set_0/terrain_0/name = "${terrain.terrains[0]}"\nterrain_set_0/terrain_0/color = ${color(1)}\n`;
+    else terrainSet += `terrain_set_0/terrain_0/name = "${terrain.terrains[0]}"\nterrain_set_0/terrain_0/color = ${color(0)}\nterrain_set_0/terrain_1/name = "${terrain.terrains[1]}"\nterrain_set_0/terrain_1/color = ${color(1)}\n`;
   }
+  const shape = terrain?.shape === 'isometric' ? 'tile_shape = 1\n' : '';
   return `[gd_resource type="TileSet" load_steps=3 format=3]
 
 [ext_resource type="Texture2D" path="${texPath}" id="1_tex"]
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_1"]
 texture = ExtResource("1_tex")
-texture_region_size = Vector2i(${tile}, ${tile})
+texture_region_size = Vector2i(${tileW}, ${tileH})
 ${tiles.join('\n')}
 
 [resource]
-tile_size = Vector2i(${tile}, ${tile})
-${terrain}sources/0 = SubResource("TileSetAtlasSource_1")
+${shape}tile_size = Vector2i(${tileW}, ${tileH})
+${terrainSet}sources/0 = SubResource("TileSetAtlasSource_1")
+`;
+}
+
+/** Dual-grid helper for Godot 4 (TileMapLayer): paints display tiles, offset by half a tile, from a world layer. */
+function godotDualGridScript(terrain: TerrainMeta): string {
+  const atlas = terrain.tiles.filter((t) => t.corners).map((t) => `\t${t.index}: Vector2i(${t.col}, ${t.row}),`).join('\n');
+  return `# Dual-grid autotiling for a Sprixy tileset (16 corner tiles: index = NW + NE*2 + SW*4 + SE*8).
+# Paint the terrain on \`world\` (any TileMapLayer: a cell holding a tile = "${terrain.terrains[1]}", empty = "${terrain.terrains[0]}").
+# Attach this script to a second TileMapLayer that uses the Sprixy TileSet, then call refresh() after painting.
+@tool
+extends TileMapLayer
+
+@export var world: TileMapLayer
+@export var source_id := 0
+## Skip the all-"${terrain.terrains[0]}" piece when another layer draws that ground.
+@export var skip_empty := false
+
+const ATLAS := {
+${atlas}
+}
+
+func _ready() -> void:
+\t# Each display tile sits on the corners of four world cells.
+\tposition = Vector2(-tile_set.tile_size) / 2.0
+\trefresh()
+
+func refresh() -> void:
+\tclear()
+\tif world == null:
+\t\treturn
+\tvar used := world.get_used_rect()
+\tfor y in range(used.position.y, used.end.y + 1):
+\t\tfor x in range(used.position.x, used.end.x + 1):
+\t\t\tvar index := _filled(x - 1, y - 1) + _filled(x, y - 1) * 2 + _filled(x - 1, y) * 4 + _filled(x, y) * 8
+\t\t\tif index == 0 and skip_empty:
+\t\t\t\tcontinue
+\t\t\tset_cell(Vector2i(x, y), source_id, ATLAS[index])
+
+func _filled(x: int, y: int) -> int:
+\treturn 1 if world.get_cell_source_id(Vector2i(x, y)) != -1 else 0
 `;
 }
 
 const xmlEsc = (s: string) => s.replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]!);
 
-/** Tiled tileset (.tsx) — with a corner wangset when Wang metadata exists. Phaser and many engines load Tiled maps. */
-function tiledTileset(name: string, png: string, img: RGBAImage, tile: number, wang?: WangMeta): string {
-  const cols = Math.floor(img.width / tile), rows = Math.floor(img.height / tile);
+/**
+ * Tiled tileset (.tsx). Corner sets get a corner wangset, blob and platformer sets a mixed wangset (sides and corners).
+ * Isometric sets declare the isometric grid; their wangset is left out (Sprixy cannot check Tiled's isometric corners).
+ */
+function tiledTileset(name: string, png: string, img: RGBAImage, tileW: number, tileH: number, terrain?: TerrainMeta): string {
+  const cols = Math.floor(img.width / tileW), rows = Math.floor(img.height / tileH);
   const hex = (c: [number, number, number]) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+  const id = (t: { col: number; row: number }) => t.row * cols + t.col;
   let wangsets = '';
-  if (wang) {
-    const full = (v: 0 | 1) => wang.tiles.find((t) => t.corners.nw === v && t.corners.ne === v && t.corners.sw === v && t.corners.se === v);
-    const col = (v: 0 | 1) => { const t = full(v); return hex(t ? avgColor(img, t.col * tile, t.row * tile, tile, tile) : [128, 128, 128]); };
-    // wangid order: top, top-right, right, bottom-right, bottom, bottom-left, left, top-left (colors are 1-based).
-    const tilesXml = wang.tiles.map((t) => `   <wangtile tileid="${t.row * cols + t.col}" wangid="0,${t.corners.ne + 1},0,${t.corners.se + 1},0,${t.corners.sw + 1},0,${t.corners.nw + 1}"/>`).join('\n');
+  if (terrain && terrain.shape === 'square') {
+    const avg = (t?: { col: number; row: number }) => hex(t ? avgColor(img, t.col * tileW, t.row * tileH, tileW, tileH) : [128, 128, 128]);
+    let colors: string, tilesXml: string, type: string;
+    if (terrain.type === 'corner') {
+      type = 'corner';
+      const full = (v: 0 | 1) => terrain.tiles.find((t) => t.corners && t.corners.nw === v && t.corners.ne === v && t.corners.sw === v && t.corners.se === v);
+      colors = [0, 1].map((v) => `   <wangcolor name="${xmlEsc(terrain.terrains[v])}" color="${avg(full(v as 0 | 1))}" tile="${full(v as 0 | 1) ? id(full(v as 0 | 1)!) : -1}" probability="1"/>`).join('\n');
+      // wangid order: top, top-right, right, bottom-right, bottom, bottom-left, left, top-left (colors are 1-based).
+      tilesXml = terrain.tiles.filter((t) => t.corners).map((t) => `   <wangtile tileid="${id(t)}" wangid="0,${t.corners!.ne + 1},0,${t.corners!.se + 1},0,${t.corners!.sw + 1},0,${t.corners!.nw + 1}"/>`).join('\n');
+    } else {
+      type = 'mixed';
+      const platform = terrain.layout === 'platform';
+      const fullUpper = terrain.tiles.find((t) => t.mask === 255);
+      const lowerFill = terrain.tiles.find((t) => t.mask === -1);
+      colors = platform
+        ? `   <wangcolor name="${xmlEsc(terrain.terrains[0])}" color="${avg(fullUpper)}" tile="${fullUpper ? id(fullUpper) : -1}" probability="1"/>`
+        : `   <wangcolor name="${xmlEsc(terrain.terrains[0])}" color="${avg(lowerFill)}" tile="${lowerFill ? id(lowerFill) : -1}" probability="1"/>\n   <wangcolor name="${xmlEsc(terrain.terrains[1])}" color="${avg(fullUpper)}" tile="${fullUpper ? id(fullUpper) : -1}" probability="1"/>`;
+      tilesXml = terrain.tiles.map((t) => {
+        const m = t.mask ?? -1;
+        const v = (bit: number) => (m === -1 ? (platform ? 0 : 1) : (m & bit) !== 0 ? (platform ? 1 : 2) : platform ? 0 : 1);
+        return `   <wangtile tileid="${id(t)}" wangid="${v(BIT.N)},${v(BIT.NE)},${v(BIT.E)},${v(BIT.SE)},${v(BIT.S)},${v(BIT.SW)},${v(BIT.W)},${v(BIT.NW)}"/>`;
+      }).join('\n');
+    }
     wangsets = `
  <wangsets>
-  <wangset name="${xmlEsc(name)}" type="corner" tile="-1">
-   <wangcolor name="${xmlEsc(wang.terrains[0])}" color="${col(0)}" tile="${full(0) ? full(0)!.row * cols + full(0)!.col : -1}" probability="1"/>
-   <wangcolor name="${xmlEsc(wang.terrains[1])}" color="${col(1)}" tile="${full(1) ? full(1)!.row * cols + full(1)!.col : -1}" probability="1"/>
+  <wangset name="${xmlEsc(name)}" type="${type}" tile="-1">
+${colors}
 ${tilesXml}
   </wangset>
  </wangsets>`;
   }
+  const grid = terrain?.shape === 'isometric' ? `\n <grid orientation="isometric" width="${tileW}" height="${tileH}"/>` : '';
   return `<?xml version="1.0" encoding="UTF-8"?>
-<tileset version="1.10" tiledversion="1.11.0" name="${xmlEsc(name)}" tilewidth="${tile}" tileheight="${tile}" tilecount="${cols * rows}" columns="${cols}">
+<tileset version="1.10" tiledversion="1.11.0" name="${xmlEsc(name)}" tilewidth="${tileW}" tileheight="${tileH}" tilecount="${cols * rows}" columns="${cols}">${grid}
  <image source="${xmlEsc(png)}" width="${img.width}" height="${img.height}"/>${wangsets}
 </tileset>
 `;
@@ -388,7 +498,7 @@ export async function exportAsset(userId: string, id: string, format: ExportForm
         for (const [i, f] of frames.entries()) files[`frames/${a.name}_${String(i).padStart(3, '0')}.png`] = new Uint8Array(await encodePng(f, scale));
       }
       if (a.row.kind === 'tileset' || a.row.kind === 'texture') {
-        files[`${base}.tsx`] = enc(tiledTileset(a.name, `${base}.png`, scale > 1 ? upscaleInteger(a.image, scale) : a.image, (a.tileSize ?? 16) * scale, a.wang));
+        files[`${base}.tsx`] = enc(tiledTileset(a.name, `${base}.png`, scale > 1 ? upscaleInteger(a.image, scale) : a.image, a.tile.w * scale, a.tile.h * scale, a.terrain));
       }
       return { filename: `${base}.zip`, mime: 'application/zip', data: Buffer.from(zipSync(files)) };
     }
@@ -397,9 +507,12 @@ export async function exportAsset(userId: string, id: string, format: ExportForm
       const files: Record<string, Uint8Array> = { [png]: new Uint8Array(await encodePng(a.image, scale)), [`${png}.import`]: enc(GODOT_IMPORT(`sprites/${png}`)) };
       const names = [png, `${png}.import`];
       if (a.row.kind === 'tileset' || a.row.kind === 'texture') {
-        const tile = (a.tileSize ?? 16) * scale;
-        files[`${a.name}_tileset.tres`] = enc(godotTileSet(`res://sprites/${png}`, scale > 1 ? upscaleInteger(a.image, scale) : a.image, tile, a.wang));
+        files[`${a.name}_tileset.tres`] = enc(godotTileSet(`res://sprites/${png}`, scale > 1 ? upscaleInteger(a.image, scale) : a.image, a.tile.w * scale, a.tile.h * scale, a.terrain));
         names.push(`${a.name}_tileset.tres`);
+        if (a.terrain?.layout === 'dualgrid') {
+          files['dual_grid.gd'] = enc(godotDualGridScript(a.terrain));
+          names.push('dual_grid.gd');
+        }
       } else {
         files[`${a.name}_frames.tres`] = enc(godotSpriteFrames(a, `res://sprites/${png}`, scale));
         names.push(`${a.name}_frames.tres`);
@@ -411,8 +524,7 @@ export async function exportAsset(userId: string, id: string, format: ExportForm
       const png = `${a.name}.png`;
       let ua = a;
       if ((a.row.kind === 'tileset' || a.row.kind === 'texture') && !a.frames?.length) {
-        const tile = a.tileSize ?? 16;
-        const sl = sliceGrid(a.image, { frameWidth: tile, frameHeight: tile });
+        const sl = sliceGrid(a.image, { frameWidth: a.tile.w, frameHeight: a.tile.h });
         ua = { ...a, frames: sl.frames };
       }
       const ppu = (a.tileSize ?? Math.min(a.image.width, a.image.height, 32)) * scale;
@@ -459,7 +571,7 @@ export async function exportAsset(userId: string, id: string, format: ExportForm
       };
       if (a.row.kind === 'tileset' || a.row.kind === 'texture') {
         // Tiled tileset (with a corner wangset for autotiles) — build maps in Tiled, load them in Phaser.
-        files[`${a.name}.tsx`] = enc(tiledTileset(a.name, png, scale > 1 ? upscaleInteger(a.image, scale) : a.image, (a.tileSize ?? 16) * scale, a.wang));
+        files[`${a.name}.tsx`] = enc(tiledTileset(a.name, png, scale > 1 ? upscaleInteger(a.image, scale) : a.image, a.tile.w * scale, a.tile.h * scale, a.terrain));
       }
       files['README.md'] = enc(readme(a, 'Phaser', Object.keys(files)));
       return { filename: `${a.name}_phaser.zip`, mime: 'application/zip', data: Buffer.from(zipSync(files)) };

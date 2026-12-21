@@ -21,23 +21,23 @@ export interface WangOptions {
   columns?: number;
 }
 
-function hash(x: number, y: number, seed: number): number {
+export function hash2(x: number, y: number, seed: number): number {
   let h = (x * 374761393 + y * 668265263 + seed * 2147483647) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
 }
 
 /** Smooth value noise in [-1, 1]. */
-function valueNoise(x: number, y: number, seed: number): number {
+export function valueNoise(x: number, y: number, seed: number): number {
   const x0 = Math.floor(x), y0 = Math.floor(y);
   const fx = x - x0, fy = y - y0;
   const s = (t: number) => t * t * (3 - 2 * t);
-  const a = hash(x0, y0, seed), b = hash(x0 + 1, y0, seed), c = hash(x0, y0 + 1, seed), d = hash(x0 + 1, y0 + 1, seed);
+  const a = hash2(x0, y0, seed), b = hash2(x0 + 1, y0, seed), c = hash2(x0, y0 + 1, seed), d = hash2(x0 + 1, y0 + 1, seed);
   const top = a + (b - a) * s(fx), bot = c + (d - c) * s(fx);
   return (top + (bot - top) * s(fy)) * 2 - 1;
 }
 
-function sampleWrapped(tex: RGBAImage, x: number, y: number): [number, number, number, number] {
+export function sampleWrapped(tex: RGBAImage, x: number, y: number): [number, number, number, number] {
   const tx = ((x % tex.width) + tex.width) % tex.width;
   const ty = ((y % tex.height) + tex.height) % tex.height;
   const i = (ty * tex.width + tx) * 4;
