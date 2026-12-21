@@ -2,7 +2,7 @@
 title: Serveur MCP
 description: Laissez Claude Code ou n'importe quel client MCP créer, générer, retoucher, animer et exporter des assets.
 audience: [dev]
-source_hash: 174ae88a9f91
+source_hash: 65748ba33a90
 ---
 
 Sprixy fournit un serveur [Model Context Protocol](https://modelcontextprotocol.io) officiel pour que des agents d'IA
@@ -10,6 +10,27 @@ Sprixy fournit un serveur [Model Context Protocol](https://modelcontextprotocol.
 rechercher et exporter des assets de jeu.
 
 Créez d'abord un jeton d'API : **Settings → API tokens** (Paramètres → Jetons d'API).
+
+## Plugin Claude Code (recommandé)
+
+Le dépôt est aussi une marketplace de plugins Claude Code. Le plugin se connecte au `/mcp` de votre serveur et ajoute
+six courts skills de méthode (`basics`, `sprites`, `animations`, `tilesets`, `ui-kits`, `godot-export`). Définissez
+deux variables d'environnement là où tourne Claude Code, puis installez :
+
+```bash
+export SPRIXY_URL=https://sprixy.example.com   # par défaut http://localhost:3210
+export SPRIXY_TOKEN=spx_YOUR_TOKEN
+```
+
+```
+/plugin marketplace add PetitOursManu/Sprixy
+/plugin install sprixy@sprixy
+```
+
+Le `.mcp.json` du plugin lit ces deux variables (`${SPRIXY_URL:-http://localhost:3210}/mcp` et
+`Bearer ${SPRIXY_TOKEN}`) : aucun secret n'est stocké dans le dépôt. Redémarrez Claude Code après les avoir modifiées ;
+`/mcp` indique si `sprixy` est connecté. Le plugin se trouve dans
+[`plugin/`](https://github.com/PetitOursManu/Sprixy/tree/main/plugin).
 
 ## Option A — à distance (hébergé par votre instance Sprixy)
 
@@ -34,7 +55,16 @@ claude mcp add sprixy \
 
 Une fois `@sprixy/mcp` publié sur npm (voir la feuille de route), la dernière ligne devient `-- npx -y @sprixy/mcp`.
 En mode stdio, `sprixy_export_asset` peut écrire des fichiers directement sur le disque (`outputDir`) ; définissez
-`SPRIXY_MCP_ALLOW_WRITE=false` pour le désactiver.
+`SPRIXY_MCP_ALLOW_WRITE=false` pour le désactiver. Les outils qui prennent une image acceptent aussi un chemin local
+`path` (`SPRIXY_MCP_ALLOW_READ=false` désactive la lecture de fichiers).
+
+## Fichiers locaux avec un serveur distant
+
+Un serveur distant ne peut pas lire votre disque. `sprixy_create_upload_link` renvoie un lien à usage unique (15
+minutes) et les commandes `curl` et PowerShell qui envoient un fichier avec lui ; l'agent lance la commande dans son
+terminal et récupère l'asset. Avec `assetId`, le lien réimporte une retouche faite dans Aseprite, LibreSprite ou tout
+autre éditeur : les pixels sont remplacés et les images conservées (même taille exigée), ou enregistrés comme variante
+avec `asNew`. Voir [Liens d'envoi](api.md#upload-links).
 
 ## Outils
 
@@ -67,12 +97,14 @@ En mode stdio, `sprixy_export_asset` peut écrire des fichiers directement sur l
 | `sprixy_edit_region` | payant | Repeindre un rectangle (inpainting), palette verrouillée |
 | `sprixy_get_generation` / `sprixy_list_generations` / `sprixy_cancel_generation` | gratuit | Suivi des tâches |
 | `sprixy_search_assets` / `sprixy_get_asset` / `sprixy_update_asset` | gratuit | Bibliothèque |
-| `sprixy_import_image` | gratuit | Import + conversion optionnelle en pixel art |
+| `sprixy_import_image` | gratuit | Import (URL, URI data ou chemin local `path` en stdio) + conversion optionnelle en pixel art |
+| `sprixy_create_upload_link` | gratuit | Lien à usage unique + commande `curl` pour envoyer un fichier local à un serveur distant (nouvel asset ou retouche) |
+| `sprixy_replace_asset_image` | gratuit | Remplacer les pixels d'un asset par une retouche (chemin local ou URI data PNG), images conservées |
 | `sprixy_process_asset` | gratuit | Chaîne de traitement déterministe |
 | `sprixy_slice_spritesheet` | gratuit | Découper et aligner les images |
 | `sprixy_build_tileset` | gratuit | Tileset Wang 16, dual-grid, blob-47, plateforme ou isométrique à partir de deux textures |
 | `sprixy_build_autotile` | gratuit | Jeu de terrains Wang de 16 tuiles à partir de deux textures |
-| `sprixy_export_asset` | gratuit | PNG / GIF / WebP / planche de sprites / ZIP / Godot / Unity / Phaser |
+| `sprixy_export_asset` | gratuit | PNG / GIF / WebP / planche de sprites / ZIP / Godot / Unity / Phaser / Aseprite / GameMaker |
 
 Les outils payants s'exécutent avec les propres clés de fournisseur de l'utilisateur et respectent les budgets
 configurés dans Sprixy (une tâche qui les dépasserait échoue avec `BUDGET_EXCEEDED`). Les outils de génération

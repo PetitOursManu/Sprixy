@@ -281,7 +281,7 @@ function PartsEditor({ kit, onSaved }: { kit: UiKit; onSaved: (k: UiKit) => void
           {kit.step === 'final' && (
             <>
               <span className="grow" />
-              {(['json', 'godot', 'unity'] as const).map((f) => <button key={f} className="btn" onClick={() => void download(`/api/v1/ui-kits/${kit.id}/export?format=${f}`)}><Icon name="download" size={14} /> {f === 'json' ? 'PNG + JSON' : f === 'godot' ? 'Godot' : 'Unity'}</button>)}
+              {(['json', 'godot', 'unity', 'gamemaker'] as const).map((f) => <button key={f} className="btn" onClick={() => void download(`/api/v1/ui-kits/${kit.id}/export?format=${f}`)}><Icon name="download" size={14} /> {{ json: 'PNG + JSON', godot: 'Godot', unity: 'Unity', gamemaker: 'GameMaker' }[f]}</button>)}
               {kit.finalAssetId && <Link to={`/assets/${kit.finalAssetId}`} className="btn ghost">Kit asset</Link>}
             </>
           )}

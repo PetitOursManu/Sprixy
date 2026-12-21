@@ -18,7 +18,9 @@ export async function mcpRoutes(app: FastifyInstance) {
     const client = new SprixyClient({
       baseUrl: `${req.protocol}://${req.hostname}`,
       transport: async ({ method, path, body, headers }) => {
-        const res = await app.inject({ method: method as 'GET', url: path, payload: body === undefined ? undefined : (body as object), headers: { ...headers, authorization: auth } });
+        const payload = body === undefined ? undefined : body instanceof Uint8Array ? Buffer.from(body) : (body as object);
+        // Keep the caller's host and scheme: links built by the API (upload links) must point to the public address.
+        const res = await app.inject({ method: method as 'GET', url: path, payload, headers: { ...headers, authorization: auth, host: req.host, 'x-forwarded-proto': req.protocol } });
         const ct = String(res.headers['content-type'] ?? '');
         const isJson = ct.includes('application/json');
         return {

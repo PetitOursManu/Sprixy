@@ -138,7 +138,7 @@ price needs `maxCostUsd` for the whole series (`409 COST_UNKNOWN`). Each animati
 | `POST /api/v1/ui-kits/:id/slice` | Cut the sheet again (`mergeDistance`, `minArea`; discards edits) |
 | `PUT /api/v1/ui-kits/:id/parts` | `{ parts: [{ id, name, group, state: normal\|hover\|pressed\|disabled\|null, rect: {x,y,w,h}, slice9: {left,top,right,bottom}\|null }] }`; rectangles must stay in the sheet and borders leave a centre |
 | `POST /api/v1/ui-kits/:id/finalize` | Final kit asset (one frame per named part) |
-| `GET /api/v1/ui-kits/:id/export?format=json\|godot\|unity` | ZIP: PNG + manifest + one PNG per part / `StyleBoxTexture` per part + `Theme` / sprite borders in the `.meta` |
+| `GET /api/v1/ui-kits/:id/export?format=json\|godot\|unity\|gamemaker` | ZIP: PNG + manifest + one PNG per part / `StyleBoxTexture` per part + `Theme` / sprite borders in the `.meta` / one sprite per part, button states as `_stripN` frames, Nine Slice guides in the README |
 | `POST /api/v1/ui-kits/:id/estimate` | `{ stage: mockups\|sheet, count }` |
 
 ## Webhooks
@@ -190,6 +190,7 @@ Read-only view of the projects shared with apps (Mocky…), for catalog tokens (
 | `POST /api/v1/tools/process` | Stateless: `{ image: https URL or data URI, steps: [...] }` → PNG data URI. Ideal to convert any picture to pixel art. |
 | `POST /api/v1/tools/detect-grid` | Detect the pseudo-pixel grid of an upscaled image. |
 | `POST /api/v1/assets/import` | Import from URL / data URI with an optional pipeline. |
+| `POST /api/v1/uploads` · `PUT /api/v1/uploads/:token` | [Upload link](#upload-links) for local files. |
 | `POST /api/v1/assets/:id/process` | Pipeline on an asset: `preview`, `replace`, or `new` (variant). |
 | `POST /api/v1/assets/:id/slice` | Spritesheet slicing (grid / auto) + frame alignment. |
 | `POST /api/v1/animations` | Build an animation from several assets. |
@@ -214,7 +215,27 @@ Pipeline steps are `{ "op": "...", ...params }`, e.g.
 
 `png`, `gif`, `webp`, `aseprite` (layers kept when edited in Sprixy), `json` (atlas), `spritesheet` (zip: PNG + JSON atlas), `zip` (everything + frames),
 `godot` (PNG + `.import` + SpriteFrames or TileSet `.tres`), `unity` (PNG + `.meta` with sprite rects, Point filter),
-`phaser` (PNG + atlas JSON + animations JSON + loader snippet). `POST /api/v1/exports` exports many assets at once.
+`phaser` (PNG + atlas JSON + animations JSON + loader snippet), `gamemaker` (a horizontal strip `spr_<name>_stripN.png`
+that the GameMaker IDE splits into N frames on import, or a tile set PNG with an empty first row, plus a README with the
+frame speed, origin and auto tile neighbours). `POST /api/v1/exports` exports many assets at once.
+
+## Upload links {#upload-links}
+
+An agent connected to a remote Sprixy (MCP over HTTP) cannot read the user's disk. An upload link takes the raw bytes
+of an image from a plain `curl`, without the API token:
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/v1/uploads` | `{ projectId, name?, kind?, pipeline? }` creates an asset; `{ assetId, asNew?, name? }` replaces its pixels (a retouch keeps the frames: same size required when the asset has frames) or, with `asNew`, saves it as a variant. Returns `url`, `expiresAt` and ready-to-run `curl` / `powershell` commands. |
+| `PUT /api/v1/uploads/:token` | The image file as the raw body (`Content-Type: application/octet-stream`, PNG, WebP, JPEG or GIF, 30 MB max). Returns the asset. |
+
+A link works once and for 15 minutes; a refused image (wrong size, not an image) leaves it usable. Errors:
+`UPLOAD_USED` (409), `UPLOAD_EXPIRED` (410), `UPLOAD_NOT_FOUND` (404). Links use `SPRIXY_PUBLIC_URL` when it is set,
+otherwise the address the request came to.
+
+```bash
+curl -sS -X PUT -H "Content-Type: application/octet-stream" --data-binary @hero_walk.png "https://sprixy.example.com/api/v1/uploads/upl_…"
+```
 
 ## Independence
 

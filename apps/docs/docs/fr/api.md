@@ -2,7 +2,7 @@
 title: API REST
 description: Tous les endpoints, l'authentification, les spécifications de tâches, les webhooks et les outils de traitement gratuits — pour Mocky, Muse ou n'importe quel client.
 audience: [dev]
-source_hash: 4329cc2d6f97
+source_hash: dc7bf3acef27
 ---
 
 La référence complète et toujours à jour est générée à partir des schémas du serveur : **`/api/docs`** (Swagger UI)
@@ -141,7 +141,7 @@ prix inconnu demande `maxCostUsd` pour toute la série (`409 COST_UNKNOWN`). Cha
 | `POST /api/v1/ui-kits/:id/slice` | Redécouper la planche (`mergeDistance`, `minArea` ; efface les modifications) |
 | `PUT /api/v1/ui-kits/:id/parts` | `{ parts: [{ id, name, group, state: normal\|hover\|pressed\|disabled\|null, rect: {x,y,w,h}, slice9: {left,top,right,bottom}\|null }] }` ; les rectangles restent dans la planche et les bords laissent un centre |
 | `POST /api/v1/ui-kits/:id/finalize` | Asset final du kit (une image par partie nommée) |
-| `GET /api/v1/ui-kits/:id/export?format=json\|godot\|unity` | ZIP : PNG + manifeste + un PNG par partie / `StyleBoxTexture` par partie + `Theme` / bords des sprites dans le `.meta` |
+| `GET /api/v1/ui-kits/:id/export?format=json\|godot\|unity\|gamemaker` | ZIP : PNG + manifeste + un PNG par partie / `StyleBoxTexture` par partie + `Theme` / bords des sprites dans le `.meta` |
 | `POST /api/v1/ui-kits/:id/estimate` | `{ stage: mockups\|sheet, count }` |
 
 ## Webhooks
@@ -198,6 +198,7 @@ Vue en lecture seule des projets partagés avec des applications (Mocky…), pou
 | `POST /api/v1/tools/process` | Sans état : `{ image: https URL or data URI, steps: [...] }` → URI data PNG. Idéal pour convertir n'importe quelle image en pixel art. |
 | `POST /api/v1/tools/detect-grid` | Détecter la grille de pseudo-pixels d'une image agrandie. |
 | `POST /api/v1/assets/import` | Importer depuis une URL / un URI data avec une chaîne de traitement optionnelle. |
+| `POST /api/v1/uploads` · `PUT /api/v1/uploads/:token` | [Lien d'envoi](#upload-links) pour les fichiers locaux. |
 | `POST /api/v1/assets/:id/process` | Chaîne de traitement sur un asset : `preview`, `replace` ou `new` (variante). |
 | `POST /api/v1/assets/:id/slice` | Découpage de planche de sprites (grille / auto) + alignement des images. |
 | `POST /api/v1/animations` | Construire une animation à partir de plusieurs assets. |
@@ -223,7 +224,28 @@ Les étapes de la chaîne de traitement s'écrivent `{ "op": "...", ...params }`
 `png`, `gif`, `webp`, `aseprite` (calques conservés s'il a été modifié dans Sprixy), `json` (atlas), `spritesheet`
 (zip : PNG + atlas JSON), `zip` (tout + images), `godot` (PNG + `.import` + SpriteFrames ou TileSet `.tres`), `unity`
 (PNG + `.meta` avec rectangles de sprites, filtre Point), `phaser` (PNG + atlas JSON + JSON d'animations + extrait de
-code de chargement). `POST /api/v1/exports` exporte plusieurs assets d'un coup.
+code de chargement), `gamemaker` (une bande horizontale `spr_<nom>_stripN.png` que l'IDE de GameMaker découpe en N
+images à l'import, ou un PNG de tile set avec une première rangée vide, plus un README avec la vitesse d'animation,
+l'origine et les voisins de chaque tuile pour les auto tiles). `POST /api/v1/exports` exporte plusieurs assets d'un
+coup.
+
+## Liens d'envoi {#upload-links}
+
+Un agent relié à un Sprixy distant (MCP en HTTP) ne peut pas lire le disque de l'utilisateur. Un lien d'envoi reçoit
+les octets bruts d'une image depuis un simple `curl`, sans le jeton d'API :
+
+| Endpoint | Rôle |
+| --- | --- |
+| `POST /api/v1/uploads` | `{ projectId, name?, kind?, pipeline? }` crée un asset ; `{ assetId, asNew?, name? }` remplace ses pixels (une retouche garde les images : même taille exigée si l'asset en a) ou, avec `asNew`, l'enregistre comme variante. Renvoie `url`, `expiresAt` et des commandes `curl` / `powershell` prêtes à lancer. |
+| `PUT /api/v1/uploads/:token` | Le fichier image comme corps brut (`Content-Type: application/octet-stream`, PNG, WebP, JPEG ou GIF, 30 Mo max). Renvoie l'asset. |
+
+Un lien sert une fois et pendant 15 minutes ; une image refusée (mauvaise taille, pas une image) le laisse utilisable.
+Erreurs : `UPLOAD_USED` (409), `UPLOAD_EXPIRED` (410), `UPLOAD_NOT_FOUND` (404). Les liens utilisent
+`SPRIXY_PUBLIC_URL` quand elle est définie, sinon l'adresse à laquelle la requête est arrivée.
+
+```bash
+curl -sS -X PUT -H "Content-Type: application/octet-stream" --data-binary @hero_walk.png "https://sprixy.example.com/api/v1/uploads/upl_…"
+```
 
 ## Indépendance
 

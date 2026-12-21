@@ -136,6 +136,16 @@ describe('UI kits', () => {
     expect(unity).toContain('name: inventory_panel');
     expect(unity).toContain('border: {x: 4, y: 4, z: 4, w: 4}');
     expect(unity).toContain('border: {x: 2, y: 1, z: 1, w: 2}');
+
+    const gm = await files('gamemaker');
+    const stripName = Object.keys(gm).find((n) => n.endsWith('_strip4.png'))!;
+    expect(stripName).toMatch(/^spr_/);
+    const { decodeImage } = await import('../src/lib/images.js');
+    const strip = await decodeImage(Buffer.from(gm[stripName]!));
+    expect(strip.width % 4).toBe(0);
+    const gmReadme = strFromU8(gm['README.md']!);
+    expect(gmReadme).toContain('frames: 0 = normal, 1 = hover, 2 = pressed, 3 = disabled');
+    expect(gmReadme).toContain('`spr_inventory_panel.png` — Nine Slice: Left 4, Top 4, Right 4, Bottom 4');
   });
 
   it('starts from your own sheet for free, and works from MCP', async () => {

@@ -2,7 +2,7 @@
 title: Guide d'utilisation
 description: Projets, direction artistique, génération, bibliothèque, édition, animation, autotiles et exports.
 audience: [user]
-source_hash: 5bdc9941d3bd
+source_hash: c82dd3400d8f
 ---
 
 ## Projets et direction artistique
@@ -157,8 +157,9 @@ L'onglet **UI kits** d'un projet transforme une description en kit d'interface p
    rectangle et ses bords (avec un aperçu étiré), faites-la glisser pour la déplacer, dessinez-en de nouvelles,
    supprimez les mauvaises.
 5. **Export** — **PNG + JSON** (planche, un PNG par partie, manifeste), **Godot** (un `StyleBoxTexture` par partie
-   avec ses marges 9-slice et un `Theme` pour les états des boutons et le panneau) ou **Unity** (sprites avec leurs
-   bords, pour une Image de type *Sliced*).
+   avec ses marges 9-slice et un `Theme` pour les états des boutons et le panneau), **Unity** (sprites avec leurs
+   bords, pour une Image de type *Sliced*) ou **GameMaker** (un sprite par partie, les états d'un bouton comme images
+   d'un même sprite, et les guides Nine Slice à régler dans le README).
 
 ## Exporter
 
@@ -170,6 +171,11 @@ L'onglet **UI kits** d'un projet transforme une description en kit d'interface p
 | Unity | PNG + `.meta` avec filtrage Point et rectangles de sprites |
 | Phaser | Atlas, JSON d'animations, extrait de code de chargement, `.tsx` Tiled pour les tuiles |
 | Aseprite | `.aseprite` avec calques et images |
+| GameMaker | Image en bande `spr_<nom>_stripN.png` (GameMaker la découpe en N images quand vous la glissez dans l'IDE), ou un PNG de tile set avec une première case vide ; un README donne la vitesse d'animation, l'origine et les voisins des tuiles pour les auto tiles |
 | ZIP | Tout, avec les images individuelles |
 
 Plusieurs assets peuvent être exportés d'un coup depuis la bibliothèque.
+
+Vous avez retouché un PNG exporté dans un autre éditeur ? Réimportez-le sur l'asset (à la même taille, les images
+sont conservées) depuis Claude Code avec les [outils MCP](mcp.md#fichiers-locaux-avec-un-serveur-distant), ou par un
+[lien d'envoi](api.md#upload-links).

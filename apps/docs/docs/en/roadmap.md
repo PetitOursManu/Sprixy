@@ -44,10 +44,21 @@ Also validated on real runs: larger models (FLUX.2 dev 32B, FLUX.2 pro, Qwen Ima
 comparisons in [Providers](providers.md), new LoRA families and presets, and the one-call **character sheet**
 animation method (4 directions × walk / attack / hurt) through a community sprite-sheet LoRA.
 
+## Phase 8 — Any model, SpriteCook parity and the Claude plugin ✅
+Providers behind one adapter (cancel and resume of running jobs): any fal.ai model added by its id with its parameters
+mapped from its OpenAPI schema, Pixel Engine (pixel-art animation, batched), Replicate and self-hosted ComfyUI
+workflows; unknown prices need a cost ceiling counted in budgets. Animation series (actions × directions on one canvas,
+retry of failures), guided characters and generation presets, new looks on existing animations (alpha mask and palette
+kept), blob-47, platformer, dual-grid and isometric tilesets, UI kits (brief → mockups → sheet → editable parts with
+9-slice → Godot, Unity, GameMaker), GameMaker exports, upload links for local files from remote agents, and a Claude
+Code plugin with workflow skills. See the [competitive analysis](competitive-analysis.md).
+
 ## Next
 - Publish `@sprixy/mcp`, `@sprixy/client` and `@sprixy/core` to npm.
 - Real-run validation of LoRA training on fal.ai.
-- Skeleton / keypoint-driven animation; blob-47, isometric and hex tiles; normal maps.
+- Skeleton / keypoint-driven animation; hex tiles; normal maps.
+- Real-run validation of Pixel Engine, Replicate and ComfyUI models, and of new looks on real animations.
+- GameMaker project files (`.yy`) if their format gets a public specification; a Unity package with ready tiles.
 - Team workspaces and shared projects.
 - Aseprite `.aseprite` import.
 - Palette-aware AI upscaling and "pixel cleanup" model option.

@@ -1,0 +1,14 @@
+{
+  "name": "sprixy",
+  "description": "Claude Code plugin for Sprixy, the self-hosted game asset studio.",
+  "owner": { "name": "PetitOursManu", "url": "https://github.com/PetitOursManu" },
+  "plugins": [
+    {
+      "name": "sprixy",
+      "source": "./plugin",
+      "description": "Generate, animate and export 2D game assets (sprites, characters, animations, tilesets, UI kits) with your own Sprixy server.",
+      "category": "development",
+      "tags": ["game-dev", "pixel-art", "godot", "mcp"]
+    }
+  ]
+}

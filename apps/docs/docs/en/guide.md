@@ -143,8 +143,9 @@ The **UI kits** tab of a project turns a brief into an interface kit for a game,
    states and 9-slice borders. Click a part to edit its name, group, state, rectangle and borders (with a stretched
    preview), drag to move it, draw new parts, delete wrong ones.
 5. **Export** — **PNG + JSON** (sheet, one PNG per part, manifest), **Godot** (a `StyleBoxTexture` per part with its
-   9-slice margins and a `Theme` for the button states and the panel) or **Unity** (sprites with their borders, for an
-   Image of type *Sliced*).
+   9-slice margins and a `Theme` for the button states and the panel), **Unity** (sprites with their borders, for an
+   Image of type *Sliced*) or **GameMaker** (one sprite per part, a button's states as the frames of one sprite, and the
+   Nine Slice guides to set in the README).
 
 ## Export
 
@@ -156,6 +157,10 @@ The **UI kits** tab of a project turns a brief into an interface kit for a game,
 | Unity | PNG + `.meta` with Point filtering and sprite rects |
 | Phaser | Atlas, animations JSON, loader snippet, Tiled `.tsx` for tiles |
 | Aseprite | `.aseprite` with layers and frames |
+| GameMaker | Strip image `spr_<name>_stripN.png` (GameMaker splits it into N frames when you drag it into the IDE), or a tile set PNG with an empty first cell; a README gives the frame speed, origin and auto tile neighbours |
 | ZIP | Everything, with individual frames |
 
 Several assets can be exported at once from the library.
+
+Retouched an exported PNG in another editor? Re-import it over the asset (same size keeps the frames) from Claude
+Code with the [MCP tools](mcp.md#local-files-with-a-remote-server), or through an [upload link](api.md#upload-links).

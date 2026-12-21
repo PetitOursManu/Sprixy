@@ -7,7 +7,7 @@ import { HttpError, badRequest } from '../lib/errors.js';
 import { encodePng } from '../lib/images.js';
 import { assertProject, createAsset, getAssetRow, loadAssetImage, imagePalette } from './assets.js';
 import { createJob, estimateJob, getGeneration } from './jobs.js';
-import { unitySpriteSheetMeta } from './exports.js';
+import { gmStrip, unitySpriteSheetMeta } from './exports.js';
 import { getKitRow, updateKit, type UiKitRow } from './uikitStore.js';
 
 /**
@@ -174,7 +174,7 @@ const enc = (s: string) => new TextEncoder().encode(s);
  * Exports of a kit: json (sheet + one PNG per part + manifest), godot (StyleBoxTexture per stretchable part, a Theme
  * for buttons with states and panels), unity (sheet .meta with sprite borders).
  */
-export async function exportKit(userId: string, id: string, format: 'json' | 'godot' | 'unity'): Promise<{ filename: string; data: Buffer }> {
+export async function exportKit(userId: string, id: string, format: 'json' | 'godot' | 'unity' | 'gamemaker'): Promise<{ filename: string; data: Buffer }> {
   const kit = getKitRow(userId, id);
   const parts = parseJson<UiPart[]>(kit.parts_json, []);
   if (!kit.sheet_asset_id || !parts.length) throw new HttpError(409, 'KIT_NOT_READY', 'Cut the component sheet into parts first');
@@ -234,6 +234,39 @@ ${entries.map(([k, n]) => `${k} = ExtResource("${used.indexOf(n) + 1}")`).join('
 Copy everything into \`res://ui/\`. Each part is a \`StyleBoxTexture\` (\`styles/*.tres\`) cut from \`${base}.png\` with its 9-slice margins;
 ${entries.length ? `\`${base}_theme.tres\` applies the button states and the panel to Button, Panel and PanelContainer.` : 'no button states or panel were marked, so no Theme was written.'}
 Project Settings → Rendering → Textures → Default Texture Filter = Nearest keeps the pixels crisp.
+`);
+  } else if (format === 'gamemaker') {
+    // Buttons with states become one sprite whose frames are the states (image_index), the other parts one sprite each.
+    const ORDER = ['normal', 'hover', 'pressed', 'disabled'];
+    const stem = (p: UiPart) => p.name.replace(/ (normal|hover|pressed|disabled)$/, '');
+    const groups = new Map<string, UiPart[]>();
+    for (const p of parts) {
+      const key = p.state ? `state:${p.group}:${stem(p)}` : `part:${p.id}`;
+      groups.set(key, [...(groups.get(key) ?? []), p]);
+    }
+    const lines: string[] = [];
+    const used = new Set<string>();
+    for (const [key, ps] of groups) {
+      const sorted = key.startsWith('state:') ? [...ps].sort((x, y) => ORDER.indexOf(x.state ?? '') - ORDER.indexOf(y.state ?? '')) : ps;
+      let n = `spr_${slugify(key.startsWith('state:') ? stem(sorted[0]) : sorted[0].name)}`, k = 2;
+      while (used.has(n)) n = `spr_${slugify(sorted[0].name)}_${k++}`;
+      used.add(n);
+      const imgs = sorted.map((p) => crop(sheet, p.rect));
+      const file = imgs.length > 1 ? `${n}_strip${imgs.length}.png` : `${n}.png`;
+      files[file] = new Uint8Array(await encodePng(imgs.length > 1 ? gmStrip(imgs) : imgs[0]));
+      const s = sorted[0].slice9;
+      lines.push(`- \`${file}\`${imgs.length > 1 ? ` — frames: ${sorted.map((p, i) => `${i} = ${p.state}`).join(', ')}` : ''}${s ? ` — Nine Slice: Left ${s.left}, Top ${s.top}, Right ${s.right}, Bottom ${s.bottom}` : ''}`);
+    }
+    files['README.md'] = enc(`# ${kit.name} — UI kit exported by Sprixy for GameMaker
+
+Drag the PNG files into the GameMaker IDE: each becomes a sprite. A \`_stripN\` file is split into N frames (the suffix is
+removed from the name): for a button, the frames are its states, so set its Frame Speed to 0 and pick the state with
+\`image_index\`. For a part with borders, enable Nine Slice in the Sprite Editor and set the four guides as listed.
+
+${lines.join('\n')}
+
+Game Options → your target platform: turn off "Interpolate colours between pixels" to keep the pixels crisp.
+\`${base}.json\` describes every part (rectangle on the original sheet, group, state, 9-slice).
 `);
   } else {
     files[`${base}.png.meta`] = enc(unitySpriteSheetMeta(parts.map((p) => ({
