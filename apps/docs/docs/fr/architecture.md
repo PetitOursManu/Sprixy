@@ -2,7 +2,7 @@
 title: Architecture
 description: Comment Sprixy est construit : paquets, chaîne de génération, modèle de données et sécurité.
 audience: [dev]
-source_hash: 468686404d2e
+source_hash: d9ce498d486b
 ---
 
 ```
@@ -66,6 +66,11 @@ Tâches en plusieurs étapes :
   `reskinReport` (`@sprixy/core`) mesure la peinture hors silhouette, les trous et la cohérence des couleurs,
   `applyReskin` garde le masque alpha d'origine et (en mode strict) donne à chaque couleur d'origine une seule nouvelle
   couleur ; le résultat reste un brouillon jusqu'à ce que l'utilisateur l'accepte.
+- **uikit** – étape `mockups` : des maquettes d'écran complètes à partir de la description (opaques, pixellisées à la
+  taille de scène) ; étape `sheet` : la maquette choisie part une fois vers un modèle d'édition, les composants
+  reviennent sur la couleur clé, détourés, pixellisés à la densité de pixels de la maquette et verrouillés sur ses
+  couleurs ; `sliceUiSheet` (`@sprixy/core`) découpe les parties et devine les groupes, les états des boutons et les
+  bords 9-slice.
 - **series** – une génération par action × direction, reliées par `batch_id` ; le budget est vérifié pour toute la
   série, les unités (tâches seules, ou lots Pixel Engine partageant un appel via un `BatchGroup`) démarrent trois par
   trois, et quand tous les éléments sont terminés `unifyAnimations` (`@sprixy/core`) place toutes les animations sur un

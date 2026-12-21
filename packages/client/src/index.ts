@@ -93,6 +93,22 @@ export interface AnimationSeries {
   cost: { estimated: number; actual: number };
 }
 
+/** A part of a UI kit sheet. */
+export interface UiKitPart {
+  id: string; name: string; group: string; state: 'normal' | 'hover' | 'pressed' | 'disabled' | null;
+  rect: { x: number; y: number; w: number; h: number };
+  slice9: { left: number; top: number; right: number; bottom: number } | null;
+}
+
+export interface UiKit {
+  id: string; projectId: string; name: string; brief: string; step: 'mockups' | 'sheet' | 'review' | 'final';
+  mockups: { assetId: string; url: string | null }[]; chosenMockupId: string | null;
+  sheet: { assetId: string; url: string | null; width: number; height: number } | null;
+  parts: UiKitPart[];
+  jobs: { mockups: { id: string; status: string; progress: string | null; error: string | null; cost: number | null } | null; sheet: { id: string; status: string; progress: string | null; error: string | null; cost: number | null } | null };
+  finalAssetId: string | null;
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -197,6 +213,15 @@ export class SprixyClient {
   listSeries(q: { projectId?: string; assetId?: string } = {}) { return this.request<{ items: AnimationSeries[] }>('GET', `/api/v1/series${qs(q)}`); }
   retrySeries(id: string, maxCostUsd?: number) { return this.request<AnimationSeries>('POST', `/api/v1/series/${encodeURIComponent(id)}/retry`, maxCostUsd ? { maxCostUsd } : {}); }
   cancelSeries(id: string) { return this.request<AnimationSeries>('POST', `/api/v1/series/${encodeURIComponent(id)}/cancel`); }
+  listUiKits(projectId: string) { return this.request<{ items: UiKit[] }>('GET', `/api/v1/projects/${encodeURIComponent(projectId)}/ui-kits`); }
+  createUiKit(body: { projectId: string; name: string; brief: string; mockups?: number; modelId?: string; maxCostUsd?: number }) { return this.request<UiKit>('POST', '/api/v1/ui-kits', body); }
+  getUiKit(id: string) { return this.request<UiKit>('GET', `/api/v1/ui-kits/${encodeURIComponent(id)}`); }
+  uiKitMoreMockups(id: string, body: { count?: number; modelId?: string; maxCostUsd?: number } = {}) { return this.request<UiKit>('POST', `/api/v1/ui-kits/${encodeURIComponent(id)}/mockups`, body); }
+  chooseUiKitMockup(id: string, body: { assetId: string; modelId?: string; maxCostUsd?: number }) { return this.request<UiKit>('POST', `/api/v1/ui-kits/${encodeURIComponent(id)}/choose`, body); }
+  useUiKitSheet(id: string, assetId: string) { return this.request<UiKit>('POST', `/api/v1/ui-kits/${encodeURIComponent(id)}/sheet`, { assetId }); }
+  sliceUiKit(id: string, opts: { mergeDistance?: number; minArea?: number } = {}) { return this.request<UiKit>('POST', `/api/v1/ui-kits/${encodeURIComponent(id)}/slice`, opts); }
+  saveUiKitParts(id: string, body: { parts?: UiKitPart[]; name?: string }) { return this.request<UiKit>('PUT', `/api/v1/ui-kits/${encodeURIComponent(id)}/parts`, body); }
+  finalizeUiKit(id: string) { return this.request<UiKit>('POST', `/api/v1/ui-kits/${encodeURIComponent(id)}/finalize`); }
   /** ComfyUI workflows available as models (`comfyui:<id>`). Configuring the server and workflows is admin-only. */
   listComfyWorkflows() { return this.request<{ configured: boolean; items: { id: string; modelId: string; name: string; capability: string }[] }>('GET', '/api/v1/comfyui/workflows'); }
   getComfySettings() { return this.request<{ configured: boolean; baseUrl: string | null; hasAuthHeader: boolean; status: { ok: boolean; version: string | null; message: string } }>('GET', '/api/v1/admin/comfyui'); }

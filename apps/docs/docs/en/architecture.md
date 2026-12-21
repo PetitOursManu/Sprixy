@@ -58,6 +58,10 @@ Multi-step jobs:
   once; the repaint is pixelized back to the sheet size, `reskinReport` (`@sprixy/core`) measures leak, holes and color
   consistency, `applyReskin` keeps the original alpha mask and (strict) maps each original color to one new color;
   the result is a draft asset until the user accepts it.
+- **uikit** – stage `mockups`: whole-screen mockups from the brief (opaque, pixelized to the scene size); stage `sheet`:
+  the chosen mockup goes to an edit model once, the components come back on the key color, cut out, pixelized at the
+  mockup's pixel density and locked to its colors; `sliceUiSheet` (`@sprixy/core`) cuts the parts and guesses groups,
+  button states and 9-slice borders.
 - **series** – one generation per action × direction, tied by `batch_id`; the budget is checked for the whole series,
   units (single jobs, or Pixel Engine batches sharing one call through a `BatchGroup`) start three at a time, and when
   every item is final `unifyAnimations` (`@sprixy/core`) puts all animations on one canvas and one ground line.

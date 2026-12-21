@@ -58,6 +58,8 @@ directly to disk (`outputDir`); set `SPRIXY_MCP_ALLOW_WRITE=false` to disable th
 | `sprixy_estimate_series` / `sprixy_get_series` / `sprixy_list_animation_presets` / `sprixy_save_animation_preset` | free | Series cost and progress, animation presets |
 | `sprixy_reskin_asset` | paid | New outfit, colors or material on a sprite or animation, same poses and timing; returns a draft preview |
 | `sprixy_accept_draft` / `sprixy_discard_draft` | free | Keep or drop a draft |
+| `sprixy_ui_kit_create` / `sprixy_ui_kit_choose` | paid | UI kit: mockups from a brief, then the chosen mockup's components on a sheet |
+| `sprixy_ui_kit_use_sheet` / `sprixy_ui_kit_get` / `sprixy_ui_kit_update_parts` / `sprixy_ui_kit_finalize` / `sprixy_ui_kit_export` | free | Your own sheet, review of the parts, final kit, exports (JSON, Godot, Unity) |
 | `sprixy_remove_background_ai` | paid | BiRefNet cutout |
 | `sprixy_edit_region` | paid | Repaint a rectangle (inpainting), palette-locked |
 | `sprixy_get_generation` / `sprixy_list_generations` / `sprixy_cancel_generation` | free | Job tracking |

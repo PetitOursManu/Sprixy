@@ -18,6 +18,7 @@ import { UsagePage } from './pages/UsagePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { ModelsPage } from './pages/ModelsPage';
 import { SeriesPage } from './pages/SeriesPage';
+import { UiKitsPage, UiKitPage } from './pages/UiKitsPage';
 import { UsersPage } from './pages/UsersPage';
 
 /** Below this, the header balance turns orange. */
@@ -124,12 +125,14 @@ export function App() {
             <Route path="generate" element={<GeneratePage />} />
             <Route path="art-direction" element={<ArtDirectionPage />} />
             <Route path="history" element={<HistoryPage />} />
+            <Route path="ui-kits" element={<UiKitsPage />} />
           </Route>
           <Route path="/assets/:id" element={<AssetPage />} />
           <Route path="/assets/:id/edit" element={<EditorPage />} />
           <Route path="/jobs" element={<HistoryPage global />} />
           <Route path="/models" element={<ModelsPage />} />
           <Route path="/series/:id" element={<SeriesPage />} />
+          <Route path="/ui-kits/:id" element={<UiKitPage />} />
           <Route path="/loras" element={<LorasPage />} />
           <Route path="/datasets" element={<DatasetsPage />} />
           <Route path="/datasets/:id" element={<DatasetPage />} />

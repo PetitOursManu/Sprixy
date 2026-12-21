@@ -5,6 +5,7 @@ import {
   addOutline, makeSeamless, upscaleInteger, flipHorizontal, packSheet, autoSlice, sliceGrid, alignFrames, applyMask,
   resizeNearest, applyPalette, paletteFromHex, createImage, blit,
   reskinReport, applyReskin, keyColorTest, reduceColors,
+  sliceUiSheet,
 } from '@sprixy/core';
 import { getDb, parseJson } from '../db/index.js';
 import { newId } from '../lib/crypto.js';
@@ -24,6 +25,7 @@ import { assertProject, createAsset, getAssetRow, loadAssetImage, loadSourceImag
 import { extractFrames } from './video.js';
 import { buildTrainingZip } from './datasets.js';
 import { deliverWebhook } from './webhooks.js';
+import { getKitRow, updateKit } from './uikitStore.js';
 import { config } from '../config.js';
 
 // ───────────────────────────── Schemas ─────────────────────────────
@@ -137,6 +139,16 @@ export const jobSpecSchema = z.discriminatedUnion('task', [
     consistency: z.enum(['strict', 'free']).default('strict'),
     /** Final palette: the project palette, or the colours of the result (reduced). */
     palette: z.enum(['project', 'auto']).default('auto'),
+    seed: z.number().int().min(0).optional(),
+  }),
+  z.object({
+    task: z.literal('uikit'),
+    ...costCap,
+    kitId: z.string(),
+    /** mockups: whole-screen mockups from the brief. sheet: the components of the chosen mockup, isolated on a sheet. */
+    stage: z.enum(['mockups', 'sheet']),
+    count: z.number().int().min(1).max(4).default(2),
+    modelId: z.string().optional(),
     seed: z.number().int().min(0).optional(),
   }),
   z.object({
@@ -340,6 +352,12 @@ export function nativeSize(target: { width: number; height: number }, lim: { min
   if (Math.max(w, h) > 64) { w = Math.min(lim.max, even(w)); h = Math.min(lim.max, even(h)); }
   return { width: w, height: h };
 }
+
+// ───────────────────── UI kits ─────────────────────
+
+const SHADING_HINT: Record<ArtDirection['shading'], string> = {
+  flat: 'flat colors', cel: 'cel shading with 2-3 tones per color', soft: 'soft shading', dithered: 'dithered shading',
+};
 
 // ───────────────────── Reskin ─────────────────────
 
@@ -834,6 +852,70 @@ export async function planJob(userId: string, spec: JobSpec): Promise<Plan> {
           userId, projectId: base.project_id, kind: 'animation', name: `${base.name} · ${spec.action}`.slice(0, 120), image: sheet.image, source: out.raw, parentId: base.id, generationId: ctx.genId,
           frames: sheet.frames, meta: { fps: spec.fps, action: spec.action, method: 'sheet', modelId: model.id, palette: sourcePalette }, tags: ['animation'],
         });
+        return { assets: [asset] };
+      },
+    };
+  }
+
+  if (spec.task === 'uikit') {
+    const kit = getKitRow(userId, spec.kitId);
+    const ad = projectArtDirection(userId, kit.project_id);
+    const palette = paletteOf(ad);
+    const style = [SHADING_HINT[ad.shading], ad.styleNotes, palette.length ? `limited ${palette.length}-color palette` : 'limited color palette'].filter(Boolean).join(', ');
+    if (spec.stage === 'mockups') {
+      const model = await pickModel(userId, spec.modelId, [ad.models.image], 'txt2img');
+      const target = ad.sceneSize;
+      const gsize = generationSize(target);
+      const finalPrompt = `pixel art video game user interface mockup, a complete game screen: ${kit.brief}. The interface shows its buttons, panels, windows, frames, bars and icons in one consistent style, ${style}, crisp hard-edged pixels, clear readable shapes, no real text (simple glyph shapes only), no watermark`;
+      const req: TaskRequest = { task: 'txt2img', prompt: finalPrompt, width: gsize.width, height: gsize.height, numImages: spec.count, seed: spec.seed };
+      const reqs = perImageRequests(model, req);
+      const calls = reqs.map((r) => ({ model, req: r }));
+      return {
+        task: 'uikit', projectId: kit.project_id, kind: 'ui', model, prompt: kit.brief, finalPrompt, warnings, calls,
+        estimate: await sumEstimates(userId, calls),
+        async execute(ctx) {
+          const res = await callAll(ctx, model, reqs);
+          const assets: AssetDto[] = [];
+          for (let i = 0; i < res.imgs.length; i++) {
+            ctx.progress(`Pixel-perfect mockup ${i + 1}/${res.imgs.length}…`);
+            const img = toSprite(res.imgs[i].img, { target, transparent: false, anchor: 'center', post: { ...DEFAULT_POST, removeBackground: 'none' }, ad });
+            assets.push(await createAsset({
+              userId, projectId: kit.project_id, kind: 'ui', name: `${kit.name} · mockup ${i + 1}`, image: img, source: res.imgs[i].raw, generationId: ctx.genId,
+              meta: { uiKit: kit.id, role: 'mockup', prompt: kit.brief, modelId: model.id, palette: imagePalette(img) }, tags: ['ui-mockup'],
+            }));
+          }
+          updateKit(kit.id, { mockups: [...parseJson<string[]>(getKitRow(userId, kit.id).mockup_asset_ids, []), ...assets.map((a) => a.id)], step: 'mockups' });
+          return { assets };
+        },
+      };
+    }
+    if (!kit.chosen_mockup_id) throw badRequest('Choose a mockup first');
+    const mockupRow = getAssetRow(userId, kit.chosen_mockup_id);
+    const mockup = await loadAssetImage(mockupRow);
+    const model = await pickModel(userId, spec.modelId, [ad.models.edit], 'edit');
+    const ref = await pngInput(referenceFrom(mockup));
+    // Same pixel density as the mockup: generation pixels per art pixel.
+    const density = Math.max(1, referenceFrom(mockup).width / mockup.width);
+    const gen = { width: 1024, height: 1024 };
+    const target = { width: Math.round(gen.width / density), height: Math.round(gen.height / density) };
+    const finalPrompt = `From the user interface in the reference image, draw a clean sprite sheet of its separate UI components: buttons with their normal, hover, pressed and disabled versions side by side, panels and windows, frames, bars and sliders, checkboxes, tabs and icons. Every component is isolated with empty space around it, aligned in rows, same pixel art style, same colors and outlines as the reference, ${style}, no text, no labels, plain flat ${KEY_BG.name} (${KEY_BG.hex}) background`;
+    const req: TaskRequest = { task: 'edit', prompt: finalPrompt, images: [ref], width: gen.width, height: gen.height, numImages: 1, seed: spec.seed };
+    const calls = [{ model, req }];
+    const mockupPalette = imagePalette(mockup);
+    return {
+      task: 'uikit', projectId: kit.project_id, kind: 'ui', model, prompt: kit.brief, finalPrompt, warnings, calls,
+      estimate: await sumEstimates(userId, calls),
+      async execute(ctx) {
+        const [out] = await resultImages(await ctx.call(model, req), ctx.signal);
+        ctx.progress('Cutting the components out…');
+        let sheet = pixelize(cutKey(out.img, 18, true), { width: target.width, height: target.height });
+        sheet = mockupPalette.length ? applyPalette(sheet, paletteFromHex(mockupPalette)) : sheet;
+        sheet = removeOrphans(hardenAlpha(sheet));
+        const asset = await createAsset({
+          userId, projectId: kit.project_id, kind: 'ui', name: `${kit.name} · components`, image: sheet, source: out.raw, parentId: mockupRow.id, generationId: ctx.genId,
+          meta: { uiKit: kit.id, role: 'sheet', modelId: model.id, palette: imagePalette(sheet) }, tags: ['ui-sheet'],
+        });
+        updateKit(kit.id, { sheet: asset.id, parts: sliceUiSheet(sheet), step: 'review' });
         return { assets: [asset] };
       },
     };

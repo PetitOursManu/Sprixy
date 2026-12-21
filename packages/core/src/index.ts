@@ -14,3 +14,4 @@ export * from './autotile.js';
 export * from './animation.js';
 export * from './reskin.js';
 export * from './tilesets.js';
+export * from './uikit.js';

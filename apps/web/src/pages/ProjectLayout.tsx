@@ -61,6 +61,7 @@ export function ProjectLayout() {
           <NavLink to={`/projects/${p.id}`} end>Library</NavLink>
           <NavLink to={`/projects/${p.id}/generate`}>Generate</NavLink>
           <NavLink to={`/projects/${p.id}/art-direction`}>Art direction</NavLink>
+          <NavLink to={`/projects/${p.id}/ui-kits`}>UI kits</NavLink>
           <NavLink to={`/projects/${p.id}/history`}>History {active > 0 && <span className="chip cyan"><StatusLed status="running" /> {active}</span>}</NavLink>
         </nav>
       </div>

@@ -126,6 +126,21 @@ price needs `maxCostUsd` for the whole series (`409 COST_UNKNOWN`). Each animati
 `batch_id` = the series id. Pixel Engine v1.1 / Frame Engine animations go out in batches of 2 to 10
 (`/animate-batch`: 20 credits for the first job, charged even if it fails, 12 for the others).
 
+## UI kits {#ui-kits}
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/v1/ui-kits` | `{ projectId, name, brief, mockups: 0–4, modelId?, maxCostUsd? }`: start a kit and generate mockups (0: start from your own sheet) |
+| `GET /api/v1/projects/:id/ui-kits` · `GET /api/v1/ui-kits/:id` | Kits; a kit's `step` (`mockups`, `sheet`, `review`, `final`), mockups, sheet, `parts`, `jobs` |
+| `POST /api/v1/ui-kits/:id/mockups` | More mockups `{ count }` |
+| `POST /api/v1/ui-kits/:id/choose` | `{ assetId }`: draw the components of this mockup on a sheet (paid), then cut it into parts |
+| `POST /api/v1/ui-kits/:id/sheet` | `{ assetId }`: use your own component sheet (free) |
+| `POST /api/v1/ui-kits/:id/slice` | Cut the sheet again (`mergeDistance`, `minArea`; discards edits) |
+| `PUT /api/v1/ui-kits/:id/parts` | `{ parts: [{ id, name, group, state: normal\|hover\|pressed\|disabled\|null, rect: {x,y,w,h}, slice9: {left,top,right,bottom}\|null }] }`; rectangles must stay in the sheet and borders leave a centre |
+| `POST /api/v1/ui-kits/:id/finalize` | Final kit asset (one frame per named part) |
+| `GET /api/v1/ui-kits/:id/export?format=json\|godot\|unity` | ZIP: PNG + manifest + one PNG per part / `StyleBoxTexture` per part + `Theme` / sprite borders in the `.meta` |
+| `POST /api/v1/ui-kits/:id/estimate` | `{ stage: mockups\|sheet, count }` |
+
 ## Webhooks
 
 Add `"webhookUrl": "https://…"` to `POST /api/v1/generations` to be called when the job finishes instead of polling.
