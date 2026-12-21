@@ -25,6 +25,7 @@ export interface AssetRow {
   created_at: number;
   updated_at: number;
   deleted_at: number | null;
+  draft?: number;
 }
 
 export interface AssetMeta {
@@ -58,6 +59,8 @@ export function assetDto(r: AssetRow, tags?: string[]) {
     hasEditorDoc: !!r.editor_doc_file,
     fileUrl: `/api/v1/assets/${r.id}/file?v=${r.updated_at}`,
     sourceUrl: r.source_file ? `/api/v1/assets/${r.id}/source` : null,
+    /** A preview waiting to be accepted (hidden from the library and the catalog). */
+    draft: !!r.draft,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -109,6 +112,8 @@ export interface CreateAssetInput {
   frames?: Frame[] | null;
   meta?: AssetMeta;
   tags?: string[];
+  /** A preview waiting for the user's decision: hidden from the library and the catalog until accepted. */
+  draft?: boolean;
 }
 
 export async function createAsset(input: CreateAssetInput): Promise<AssetDto> {
@@ -118,13 +123,13 @@ export async function createAsset(input: CreateAssetInput): Promise<AssetDto> {
   const id = newId('ast_');
   const now = Date.now();
   getDb().run(
-    `INSERT INTO assets (id,user_id,project_id,parent_id,generation_id,kind,name,file,source_file,width,height,frames_json,meta_json,favorite,created_at,updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?)`,
+    `INSERT INTO assets (id,user_id,project_id,parent_id,generation_id,kind,name,file,source_file,width,height,frames_json,meta_json,favorite,created_at,updated_at,draft)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?)`,
     id, input.userId, input.projectId, input.parentId ?? null, input.generationId ?? null, input.kind, input.name.slice(0, 200), file, source,
-    input.image.width, input.image.height, input.frames ? JSON.stringify(input.frames) : null, JSON.stringify(input.meta ?? {}), now, now,
+    input.image.width, input.image.height, input.frames ? JSON.stringify(input.frames) : null, JSON.stringify(input.meta ?? {}), now, now, input.draft ? 1 : 0,
   );
   if (input.tags?.length) setTags(id, input.tags);
-  getDb().run('UPDATE projects SET updated_at = ?, cover_asset_id = COALESCE(cover_asset_id, ?) WHERE id = ?', now, id, input.projectId);
+  if (!input.draft) getDb().run('UPDATE projects SET updated_at = ?, cover_asset_id = COALESCE(cover_asset_id, ?) WHERE id = ?', now, id, input.projectId);
   return assetDto(getAssetRow(input.userId, id));
 }
 
@@ -153,7 +158,7 @@ export interface ListFilter {
 }
 
 export function listAssets(userId: string, f: ListFilter) {
-  const where = ['a.user_id = ?', 'a.deleted_at IS NULL'];
+  const where = ['a.user_id = ?', 'a.deleted_at IS NULL', 'a.draft = 0'];
   const params: (string | number)[] = [userId];
   let join = '';
   if (f.projectId) { where.push('a.project_id = ?'); params.push(f.projectId); }
@@ -174,7 +179,7 @@ export function listAssets(userId: string, f: ListFilter) {
   const db = getDb();
   const total = db.get<{ n: number }>(`SELECT COUNT(*) n FROM assets a ${join} WHERE ${where.join(' AND ')}`, ...params)?.n ?? 0;
   const rows = db.all<AssetRow & { variants: number }>(
-    `SELECT a.*, (SELECT COUNT(*) FROM assets v WHERE v.parent_id = a.id AND v.deleted_at IS NULL) variants
+    `SELECT a.*, (SELECT COUNT(*) FROM assets v WHERE v.parent_id = a.id AND v.deleted_at IS NULL AND v.draft = 0) variants
      FROM assets a ${join} WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ? OFFSET ?`,
     ...params, limit, offset,
   );

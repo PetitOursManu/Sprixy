@@ -2,7 +2,7 @@
 title: API REST
 description: Tous les endpoints, l'authentification, les spécifications de tâches, les webhooks et les outils de traitement gratuits — pour Mocky, Muse ou n'importe quel client.
 audience: [dev]
-source_hash: 5e84243aee3a
+source_hash: 034660d3b5eb
 ---
 
 La référence complète et toujours à jour est générée à partir des schémas du serveur : **`/api/docs`** (Swagger UI)
@@ -69,6 +69,7 @@ if (job.status === 'succeeded') {
 | `animate` | `assetId`, `action` (inutile pour `charsheet`) | `method` video\|sheet\|charsheet\|frames (`charsheet` : planche marche / attaque / dégâts en 4 directions en un seul appel, voir [Fournisseurs](providers.md#character-sheet-method-qwen-image-edit-2511-lora) ; `frames` : un modèle d'animation de pixel art renvoie les images, voir [Pixel Engine](providers.md#pixel-engine)), `endAssetId` (frames : pose d'arrivée, images intermédiaires dessinées par un modèle keyframes), `frames` 2–24, `fps`, `modelId`, `resolution`, `lockPalette` |
 | `removeBg` | `assetId` | `modelId` |
 | `inpaint` | `assetId`, `prompt`, `rect` `{x,y,w,h}` | `image` (URI data PNG des pixels non enregistrés), `modelId`, `lockPalette`, `seed` — les pixels hors de `rect` ne sont jamais modifiés |
+| `reskin` | `assetId`, `prompt` (nouvelle tenue, couleurs ou matière) | `consistency` strict\|free, `palette` auto\|project, `modelId`, `seed`. Les changements de forme sont refusés (`400 SILHOUETTE_CHANGE`) ; le résultat est un **brouillon** (`draft: true`), caché de la bibliothèque et du catalogue jusqu'à `POST /api/v1/assets/:id/accept` (ou `DELETE` pour le jeter). `extra` indique `leak`, `holes`, `colorConsistency` |
 | `train` | `name`, `datasetId` | `modelId` (entraîneur), `steps`, `learningRate`, `triggerWord`, `trainingType`, `projectId` |
 
 `generate` accepte aussi **`character`** pour `kind: "character"` : `{ height?: 8–256 px ou null, cameraAngle?: overhead|high|three-quarter|low, proportions?: chibi|stylized|realistic, perspective? }`, par-dessus les valeurs par défaut `artDirection.character` du projet. Le personnage est dessiné exactement à `height` pixels de haut ; sans `width`/`height` explicites, le canevas s'agrandit au multiple de 8 supérieur à `height + 2`.

@@ -49,7 +49,7 @@ export async function projectRoutes(app: FastifyInstance) {
   }, async (req) => {
     const u = requireUser(req);
     const rows = getDb().all<ProjectRow & { asset_count: number }>(
-      `SELECT p.*, (SELECT COUNT(*) FROM assets a WHERE a.project_id = p.id AND a.deleted_at IS NULL) asset_count
+      `SELECT p.*, (SELECT COUNT(*) FROM assets a WHERE a.project_id = p.id AND a.deleted_at IS NULL AND a.draft = 0) asset_count
        FROM projects p WHERE p.user_id = ? AND p.archived = ? ORDER BY p.updated_at DESC`, u.id, req.query.archived ? 1 : 0,
     );
     return { items: rows.map(projectDto) };

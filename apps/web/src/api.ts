@@ -80,6 +80,8 @@ export interface Asset {
   tags: string[];
   hasSource: boolean;
   hasEditorDoc: boolean;
+  /** A preview (e.g. a new look) waiting to be kept or discarded. */
+  draft?: boolean;
   fileUrl: string;
   sourceUrl: string | null;
   createdAt: number;
@@ -209,7 +211,7 @@ export interface Model {
 export interface Generation {
   id: string;
   projectId: string | null;
-  task: 'generate' | 'variant' | 'directions' | 'animate' | 'removeBg' | 'inpaint' | 'train';
+  task: 'generate' | 'variant' | 'directions' | 'animate' | 'removeBg' | 'inpaint' | 'train' | 'reskin';
   kind: string | null;
   modelId: string;
   provider: string;

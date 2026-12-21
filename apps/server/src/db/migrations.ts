@@ -276,4 +276,7 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX idx_presets_project ON generation_presets(project_id);
   `,
+  /* 12 — draft assets: results shown as a preview until you accept them (reskin) */ `
+  ALTER TABLE assets ADD COLUMN draft INTEGER NOT NULL DEFAULT 0;
+  `,
 ];

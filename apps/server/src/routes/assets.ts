@@ -89,7 +89,7 @@ export async function assetRoutes(app: FastifyInstance) {
   r.get('/api/v1/tags', { schema: { tags: ['assets'], summary: 'All tags with counts', querystring: z.object({ projectId: z.string().optional() }) } }, async (req) => {
     const u = requireUser(req);
     const rows = getDb().all<{ tag: string; n: number }>(
-      `SELECT t.tag, COUNT(*) n FROM asset_tags t JOIN assets a ON a.id = t.asset_id WHERE a.user_id = ? AND a.deleted_at IS NULL ${req.query.projectId ? 'AND a.project_id = ?' : ''} GROUP BY t.tag ORDER BY n DESC`,
+      `SELECT t.tag, COUNT(*) n FROM asset_tags t JOIN assets a ON a.id = t.asset_id WHERE a.user_id = ? AND a.deleted_at IS NULL AND a.draft = 0 ${req.query.projectId ? 'AND a.project_id = ?' : ''} GROUP BY t.tag ORDER BY n DESC`,
       ...(req.query.projectId ? [u.id, req.query.projectId] : [u.id]),
     );
     return { items: rows.map((t) => ({ tag: t.tag, count: t.n })) };
@@ -349,6 +349,16 @@ export async function assetRoutes(app: FastifyInstance) {
     }
     if (req.body.document !== undefined) await saveEditorDoc(u.id, asset.id, req.body.document);
     return asset;
+  });
+
+  r.post('/api/v1/assets/:id/accept', {
+    schema: { tags: ['assets'], summary: 'Keep a draft (e.g. a reskin preview): it joins the library and the catalog. Discard a draft with DELETE /assets/:id', params: idParam },
+  }, async (req) => {
+    const u = requireUser(req);
+    const row = getAssetRow(u.id, req.params.id);
+    getDb().run('UPDATE assets SET draft = 0, updated_at = ? WHERE id = ?', Date.now(), row.id);
+    getDb().run('UPDATE projects SET updated_at = ? WHERE id = ?', Date.now(), row.project_id);
+    return assetDto(getAssetRow(u.id, row.id));
   });
 
   r.get('/api/v1/assets/:id/document', { schema: { tags: ['editor'], summary: 'Layered editor document (null if never edited)', params: idParam } }, async (req) => ({ document: await loadEditorDoc(requireUser(req).id, req.params.id) }));

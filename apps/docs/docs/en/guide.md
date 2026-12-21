@@ -93,6 +93,16 @@ in a game without the sprite jumping.
 Presets are editable: change a built-in one (your version is kept, delete it to go back to the default) or create
 yours, for every project or one project.
 
+### New look on existing animations {#new-look}
+
+**AI → New look** changes the outfit, colors or material of a sprite or an animation ("red plate armor", "made of
+ice") and keeps every pose, frame and timing. The edit model repaints the whole sheet in one call, so every frame sees
+the same instruction; Sprixy then puts the original alpha mask back (the silhouette cannot change) and, with **Same on
+every frame**, gives each original color one new color everywhere. The result is a **preview**: compare before and
+after, see how much the model strayed (paint outside the silhouette, holes, color consistency), then **Keep** it as a
+variant or **Discard** it. Requests that change the shape (wings, a tail, a bigger weapon, a new object) are refused
+before anything is paid.
+
 ## Edit pixels
 
 The editor has pencil, eraser, fill, line, rectangle, selection, move, eyedropper and mirror tools, layers with

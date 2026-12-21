@@ -56,6 +56,8 @@ directly to disk (`outputDir`); set `SPRIXY_MCP_ALLOW_WRITE=false` to disable th
 | `sprixy_animate_asset` | paid | Animation via video model, sprite-sheet method, full 4-direction character sheet (walk / attack / hurt), or frames from a pixel-art animation model (Pixel Engine; `endAssetId` for in-betweens) |
 | `sprixy_animate_series` / `sprixy_retry_series` | paid | Several actions × directions in one call, one canvas and ground line; retry only failed animations |
 | `sprixy_estimate_series` / `sprixy_get_series` / `sprixy_list_animation_presets` / `sprixy_save_animation_preset` | free | Series cost and progress, animation presets |
+| `sprixy_reskin_asset` | paid | New outfit, colors or material on a sprite or animation, same poses and timing; returns a draft preview |
+| `sprixy_accept_draft` / `sprixy_discard_draft` | free | Keep or drop a draft |
 | `sprixy_remove_background_ai` | paid | BiRefNet cutout |
 | `sprixy_edit_region` | paid | Repaint a rectangle (inpainting), palette-locked |
 | `sprixy_get_generation` / `sprixy_list_generations` / `sprixy_cancel_generation` | free | Job tracking |
