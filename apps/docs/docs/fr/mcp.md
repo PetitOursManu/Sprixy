@@ -2,7 +2,7 @@
 title: Serveur MCP
 description: Laissez Claude Code ou n'importe quel client MCP créer, générer, retoucher, animer et exporter des assets.
 audience: [dev]
-source_hash: c41f483c5db5
+source_hash: ce49ecc0b900
 ---
 
 Sprixy fournit un serveur [Model Context Protocol](https://modelcontextprotocol.io) officiel pour que des agents d'IA
@@ -68,6 +68,7 @@ En mode stdio, `sprixy_export_asset` peut écrire des fichiers directement sur l
 | `sprixy_import_image` | gratuit | Import + conversion optionnelle en pixel art |
 | `sprixy_process_asset` | gratuit | Chaîne de traitement déterministe |
 | `sprixy_slice_spritesheet` | gratuit | Découper et aligner les images |
+| `sprixy_build_tileset` | gratuit | Tileset Wang 16, dual-grid, blob-47, plateforme ou isométrique à partir de deux textures |
 | `sprixy_build_autotile` | gratuit | Jeu de terrains Wang de 16 tuiles à partir de deux textures |
 | `sprixy_export_asset` | gratuit | PNG / GIF / WebP / planche de sprites / ZIP / Godot / Unity / Phaser |
 

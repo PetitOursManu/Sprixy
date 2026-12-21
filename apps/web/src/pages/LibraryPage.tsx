@@ -92,7 +92,7 @@ export function LibraryPage() {
           <button className={view === 'grid' ? 'on' : ''} onClick={() => setView('grid')} title="Grid"><Icon name="grid" size={14} /></button>
         </div>
         <button className="btn" onClick={() => setModal('collection')} title="New collection"><Icon name="folder" /> Collection</button>
-        <button className="btn" onClick={() => setModal('autotile')} title="Build an autotile terrain set from two textures (free)"><Icon name="grid" /> Autotile</button>
+        <button className="btn" onClick={() => setModal('autotile')} title="Build a tileset (Wang 16, dual grid, blob 47, platformer, isometric) from two textures (free)"><Icon name="grid" /> Tileset</button>
         <button className="btn" onClick={() => setModal('blank')}><Icon name="edit" /> Draw</button>
         <button className="btn" onClick={() => setModal('upload')}><Icon name="upload" /> Import</button>
       </div>

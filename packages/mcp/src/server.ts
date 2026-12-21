@@ -444,6 +444,20 @@ export function createSprixyMcpServer(client: SprixyClient, opts: SprixyMcpOptio
     return { content: [json({ id: a.id, name: a.name, size: `${a.width}x${a.height}` }), ...(await previews([a], 1))] };
   }));
 
+  server.registerTool('sprixy_build_tileset', {
+    title: 'Build a tileset (free)',
+    description: 'Build a tileset from two texture assets of a project, free and deterministic. type: wang16 (16 corner tiles), dualgrid (the same 16 pieces for a dual grid, with a Godot helper script), blob47 (47 corner+side tiles, top-down), platform (47 side-view tiles: ground on air with a surface on top; lower = ground, upper = surface), isometric (16 corner tiles on 2:1 diamonds). Exports as Godot terrain sets and Tiled wangsets with sprixy_export_asset.',
+    inputSchema: {
+      projectId: z.string(), type: z.enum(['wang16', 'dualgrid', 'blob47', 'platform', 'isometric']), lowerAssetId: z.string(), upperAssetId: z.string(),
+      lowerName: z.string().optional(), upperName: z.string().optional(), tileSize: z.number().int().optional(),
+      seed: z.number().int().optional(), roughness: z.number().min(0).max(1).optional(), edge: z.boolean().optional(),
+    },
+  }, guard(async (body) => {
+    const a = (await client.request('POST', '/api/v1/tilesets', body)) as Asset;
+    const terrain = (a.meta as { terrain?: { tiles: unknown[]; tileWidth: number; tileHeight: number } }).terrain;
+    return { content: [json({ id: a.id, name: a.name, type: body.type, size: `${a.width}x${a.height}`, tiles: terrain?.tiles.length, tile: terrain ? `${terrain.tileWidth}x${terrain.tileHeight}` : undefined }), ...(await previews([a], 1))] };
+  }));
+
   // ── Export ──
   server.registerTool('sprixy_export_asset', {
     title: 'Export asset',

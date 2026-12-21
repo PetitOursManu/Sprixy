@@ -2,7 +2,7 @@
 title: Guide d'utilisation
 description: Projets, direction artistique, génération, bibliothèque, édition, animation, autotiles et exports.
 audience: [user]
-source_hash: aaa909433502
+source_hash: 72941b297f6d
 ---
 
 ## Projets et direction artistique
@@ -121,11 +121,25 @@ la sélection ne changent jamais.
 
 ![L'éditeur de pixels](../assets/editor.jpg)
 
-## Autotiles
+## Tilesets {#tilesets}
 
-Dans la bibliothèque, **Autotile** construit gratuitement un jeu de coins [[Wang|wang]] de 16 tuiles à partir de deux
-textures (par exemple herbe et terre). L'export Godot inclut un TileSet avec terrains ; les exports Phaser et ZIP, un
-wangset Tiled.
+Dans la bibliothèque, **Tileset** construit un tileset à partir de deux textures (par exemple herbe et terre),
+gratuitement et de façon déterministe. Cinq types :
+
+| Type | Tuiles | Usage |
+| --- | --- | --- |
+| Wang 16 | 16 tuiles de coins | Le jeu de terrains standard (Godot *Match Corners*, wangset de coins Tiled) |
+| Dual grid | les mêmes 16 pièces | On peint les cellules du monde, les tuiles d'affichage se posent sur leurs coins ; l'export Godot ajoute `dual_grid.gd` |
+| Blob 47 | 47 tuiles (coins et côtés) | Cartes vues de dessus avec tous les contours (Godot *Match Corners and Sides*, wangset mixte Tiled) |
+| Plateforme | 47 tuiles | Vue de côté : le sol (texture du bas) sur de l'air transparent, avec une surface (texture du haut) sur les dessus libres |
+| Isométrique | 16 tuiles de coins en losanges 2:1 | Cartes isométriques (forme de tuile isométrique de Godot) |
+
+Les bords se raccordent toujours : le bruit de la transition s'annule sur les bords des tuiles. L'**aperçu peignable**
+sous la planche permet de peindre le terrain sur une grille (clic : terrain du haut, clic droit : terrain du bas) et
+montre les tuiles placées avec les mêmes règles de voisinage que les moteurs, si bien qu'une couture ou un mauvais coin
+se voient avant l'export. L'export Godot inclut un TileSet avec terrains ; les exports Phaser et ZIP, un tileset Tiled
+(`.tsx`) avec un wangset (sauf pour les jeux isométriques, dont Sprixy ne peut pas vérifier les coins dans Tiled : le
+tileset déclare la grille isométrique et vous réglez les terrains dans Tiled).
 
 ## Exporter
 
