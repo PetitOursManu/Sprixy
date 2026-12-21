@@ -16,6 +16,7 @@ import { jobSpecSchema, createJob, estimateJob, getGeneration, listGenerations, 
 import { getAssetRow, assertProject } from '../services/assets.js';
 import { buildExternalTrainingExport } from '../services/datasets.js';
 import { getWebhookSecret } from '../services/webhooks.js';
+import { usdPerCredit } from '../services/providerSettings.js';
 
 const idParam = z.object({ id: z.string() });
 
@@ -29,6 +30,7 @@ export async function aiRoutes(app: FastifyInstance) {
       items: Object.values(PROVIDERS).map((p) => ({
         id: p.id, name: p.name, website: p.website, keyHelpUrl: p.keyHelpUrl, description: p.description, keyHint: p.keyHint ?? null,
         billingKeyHelp: p.billingKeyHelp ?? null, supportsBalance: !!p.getBalance, supportsAddingModels: !!p.searchModels && !!p.describeModel,
+        credits: p.credits ? { ...p.credits, usdPerCredit: usdPerCredit(u.id, p.id) } : null,
         configured: hasKey(u.id, p.id),
       })),
     };

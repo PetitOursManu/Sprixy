@@ -159,6 +159,9 @@ export class SprixyClient {
   processAsset(id: string, steps: unknown[], mode: 'preview' | 'replace' | 'new' = 'new') { return this.request('POST', `/api/v1/assets/${id}/process`, { steps, mode }); }
   importImage(body: { projectId: string; image: string; name?: string; kind?: string; pipeline?: unknown[]; tags?: string[] }) { return this.request<Asset>('POST', '/api/v1/assets/import', body); }
   usage(days = 30) { return this.request('GET', `/api/v1/usage?days=${days}`); }
+  /** Per-provider settings, e.g. `usdPerCredit` for providers billing in credits (Pixel Engine). */
+  getProviderSettings(provider: string) { return this.request<{ usdPerCredit: number | null; defaultUsdPerCredit: number | null }>('GET', `/api/v1/providers/${encodeURIComponent(provider)}/settings`); }
+  setProviderSettings(provider: string, body: { usdPerCredit: number | null }) { return this.request<{ usdPerCredit: number | null; defaultUsdPerCredit: number | null }>('PUT', `/api/v1/providers/${encodeURIComponent(provider)}/settings`, body); }
 
   /** Start a job and wait until it finishes (polling). */
   async run(spec: Record<string, unknown>, opts: { intervalMs?: number; timeoutMs?: number; onProgress?: (g: Generation) => void } = {}): Promise<Generation> {

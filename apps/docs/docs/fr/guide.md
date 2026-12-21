@@ -2,7 +2,7 @@
 title: Guide d'utilisation
 description: Projets, direction artistique, génération, bibliothèque, édition, animation, autotiles et exports.
 audience: [user]
-source_hash: c0c9c3239492
+source_hash: 4a6b7bde7306
 ---
 
 ## Projets et direction artistique
@@ -64,13 +64,16 @@ variantes et tout ce qui en dérive. Le panneau de droite comporte cinq onglets 
 
 ## Animer
 
-Trois méthodes, dans **AI → Animate** :
+Quatre méthodes, dans **AI → Animate** :
 
 - **Vidéo** — Wan 2.2 anime le sprite ; les images sont extraites, pixellisées et verrouillées sur sa palette.
   N'importe quelle action : « respiration au repos », « attaque à l'épée »…
 - **Planche de sprites** — un modèle d'édition dessine N images d'un coup.
 - **[[Fiche personnage|character-sheet]]** — un seul appel renvoie 24 images de 32×48 : marche, attaque et dégâts dans
   quatre directions, plus une animation de marche en boucle par direction.
+- **Frames (Pixel Engine)** — un modèle d'animation de pixel art renvoie les images à la taille de pixels du sprite.
+  Choisissez une pose d'arrivée pour obtenir les images intermédiaires (keyframes). Voir
+  [Fournisseurs](providers.md#pixel-engine).
 
 ## Retoucher les pixels
 

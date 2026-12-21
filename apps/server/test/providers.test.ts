@@ -51,7 +51,8 @@ beforeEach(() => mock.reset());
 describe('provider registry', () => {
   it('describes every provider from the server (no list in the web app)', async () => {
     const items = (await t.call('GET', '/api/v1/providers')).json().items as { id: string; description: string; configured: boolean; supportsBalance: boolean; billingKeyHelp: string | null }[];
-    expect(items.map((p) => p.id)).toEqual(['fal', 'openrouter']);
+    const { PROVIDER_IDS } = await import('../src/providers/types.js');
+    expect(items.map((p) => p.id)).toEqual([...PROVIDER_IDS]);
     for (const p of items) expect(p.description.length).toBeGreaterThan(20);
     expect(items.find((p) => p.id === 'fal')).toMatchObject({ configured: true, supportsBalance: true });
     expect(items.find((p) => p.id === 'fal')!.billingKeyHelp).toContain('ADMIN');

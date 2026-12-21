@@ -3,6 +3,7 @@ import { encryptSecret, decryptSecret, newId } from '../lib/crypto.js';
 import { getProvider, PROVIDERS } from '../providers/registry.js';
 import type { ProviderId } from '../providers/types.js';
 import { HttpError } from '../lib/errors.js';
+import { usdPerCredit } from './providerSettings.js';
 
 interface KeyRow {
   id: string;
@@ -148,8 +149,9 @@ export async function getBalances(userId: string, opts: { fresh?: boolean } = {}
       const keys = [billingSecret(userId, p.id), getSecret(userId, p.id)].filter((k): k is string => !!k);
       let res = await p.getBalance(keys[0]);
       if (!res.ok && keys.length > 1 && res.reason === 'forbidden') res = await p.getBalance(keys[1]);
+      const usd = res.ok && res.credits !== undefined ? res.credits * (usdPerCredit(userId, p.id) ?? 0) : res.ok ? res.usd : 0;
       dto = res.ok
-        ? { ...base, status: 'ok', balanceUsd: Math.round(res.usd * 100) / 100, detail: res.detail }
+        ? { ...base, status: 'ok', balanceUsd: Math.round(usd * 100) / 100, detail: res.detail }
         : { ...base, status: res.reason === 'forbidden' ? 'needs_billing_key' : 'unavailable', balanceUsd: null, message: res.message };
     }
     balanceCache.set(cacheKey, { at: Date.now(), dto });

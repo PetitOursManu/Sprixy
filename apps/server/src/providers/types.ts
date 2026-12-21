@@ -4,7 +4,7 @@ import type { ParamMapping, SchemaSet } from './schemaMapping.js';
  * Every AI provider Sprixy can call. The single source of truth: API enums, the registry (which must have one adapter
  * per id, checked by the compiler) and the web UI (which reads `GET /api/v1/providers`) all derive from this list.
  */
-export const PROVIDER_IDS = ['fal', 'openrouter'] as const;
+export const PROVIDER_IDS = ['fal', 'openrouter', 'pixelengine'] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 
 export function isProviderId(v: string): v is ProviderId {
@@ -31,6 +31,8 @@ export interface ModelPricing {
   perResolution?: Record<string, number>;
   /** Video models billed on seconds computed at a fixed fps. */
   billingFps?: number;
+  /** Providers billing in credits: credits per unit (`usd` is then credits × the default dollar rate). */
+  credits?: number;
   note?: string;
 }
 
@@ -56,10 +58,28 @@ export interface ModelDef {
   singleImage?: boolean;
   /** Approximate parameter count, shown to help pick a model (e.g. "32B"). */
   size?: string;
+  /** Animation models that return frames directly (a sprite sheet), with their limits. */
+  frames?: FrameModelLimits;
+  /** Image models that draw native pixel art: request the target size itself (in px) instead of a large picture. */
+  nativeSize?: { min: number; max: number };
   /** Discovered dynamically from the provider's catalog. */
   dynamic?: boolean;
   /** A model the user added by its provider id: how Sprixy's parameters map onto its input (see schemaMapping.ts). */
   custom?: CustomModelSpec;
+}
+
+export interface FrameModelLimits {
+  output: 'sheet';
+  min: number;
+  max: number;
+  /** Frame count must be even. */
+  even: boolean;
+  minSide?: number;
+  maxSide: number;
+  /** Frames keep the input's pixels (no re-pixelization needed). */
+  nativePixels: boolean;
+  /** Draws the frames between a start and an end pose. */
+  keyframes?: boolean;
 }
 
 export interface CustomModelSpec {
@@ -101,13 +121,17 @@ export type TaskRequest =
   | { task: 'txt2img'; prompt: string; negativePrompt?: string; width: number; height: number; numImages: number; seed?: number; loras?: LoraRef[] }
   | { task: 'edit'; prompt: string; images: ImageInput[]; width?: number; height?: number; numImages: number; seed?: number; loras?: LoraRef[] }
   | { task: 'img2img'; prompt: string; image: ImageInput; strength: number; width?: number; height?: number; numImages: number; seed?: number; loras?: LoraRef[] }
-  | { task: 'animate'; prompt: string; image: ImageInput; numFrames: number; fps: number; resolution: string; negativePrompt?: string; seed?: number }
+  | { task: 'animate'; prompt: string; image: ImageInput; numFrames: number; fps: number; resolution: string; negativePrompt?: string; seed?: number; endImage?: ImageInput; colors?: number }
   | { task: 'removeBg'; image: ImageInput }
   | { task: 'train'; zip: Buffer; steps: number; learningRate?: number; defaultCaption?: string; triggerWord?: string; trainingType?: string; isStyle?: boolean };
 
 export interface TaskResult {
   images: { url?: string; data?: Buffer }[];
   video?: { url: string };
+  /** Frames returned as a horizontal sprite sheet (frame-based animation models). */
+  sheet?: { url?: string; data?: Buffer; frameWidth: number; frameHeight: number; frameCount: number };
+  /** Credits charged, for providers billing in credits (converted with the user's rate). */
+  credits?: number;
   lora?: { url: string; configUrl?: string };
   /** Real cost if the provider reports it. */
   cost?: number;
@@ -120,6 +144,8 @@ export interface CostEstimate {
   /** 'live' = from provider pricing API, 'catalog' = curated static price, 'unknown'. */
   source: 'live' | 'catalog' | 'unknown';
   breakdown: string;
+  /** Providers billing in credits: the estimate in credits (`usd` then uses the user's dollar rate). */
+  credits?: number;
 }
 
 /**
@@ -167,6 +193,8 @@ export interface ProviderAdapter {
   keyHint?: string;
   /** When the API key itself may not read the balance: how to get a read-only billing key. */
   billingKeyHelp?: string;
+  /** The provider bills in credits: default dollar value of one credit (each user can change it) and an explanation. */
+  credits?: { defaultUsdPerCredit: number; help: string };
   validateKey(key: string): Promise<KeyCheck>;
   listModels(key?: string): Promise<ModelDef[]>;
   estimate(model: ModelDef, req: TaskRequest, key?: string): Promise<CostEstimate>;
@@ -184,7 +212,7 @@ export interface ProviderAdapter {
 }
 
 export type BalanceCheck =
-  | { ok: true; usd: number; detail?: string }
+  | { ok: true; usd: number; detail?: string; credits?: number }
   | { ok: false; reason: 'forbidden' | 'unavailable'; message: string };
 
 export function megapixels(w: number, h: number): number {

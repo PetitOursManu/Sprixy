@@ -1,6 +1,6 @@
 ---
 title: Providers, models & pricing
-description: fal.ai and OpenRouter keys, the model catalogue, real-run comparisons, LoRAs and the balance in the top bar.
+description: fal.ai, OpenRouter and Pixel Engine keys, the model catalogue, real-run comparisons, LoRAs and the balance in the top bar.
 audience: [admin]
 ---
 
@@ -84,6 +84,41 @@ The **exact cost** returned by OpenRouter (`usage.cost`) is recorded; pre-run es
 (≈ 1290 output tokens per image).
 A model without a published price asks for a maximum before it runs (see *Price* above), then records the exact cost
 OpenRouter reports.
+
+## Pixel Engine {#pixel-engine}
+
+[Pixel Engine](https://pixelengine.ai/docs/api-reference) animates pixel art and draws native pixel-art images. Paste
+an API key (`pe_sk_…`) under **Settings → Provider keys**; it is checked with `GET /balance`.
+
+| Sprixy id | Pixel Engine | Use | Credits |
+| --- | --- | --- | --- |
+| `pixelengine:pixel-engine-v1.1` | `/animate`, `pixel-engine-v1.1` | animation at the sprite's own size, 2–16 frames (even), PNG up to 256 px | 20 |
+| `pixelengine:pixel-engine-v1.5` | `/animate`, `pixel-engine-v1.5`, `render_mode: pixel` | newest animation model, 3–16 frames, up to 320 px | 26 |
+| `pixelengine:frame-engine-v1.1` | `/animate`, `frame-engine-v1.1` | general animation (frames 640 px, re-pixelized by Sprixy), 2–24 frames (even), input 256–2048 px | 20 |
+| `pixelengine:keyframes` | `/keyframes`, pixel mode | in-between frames from a start pose to an end pose, 3–20 frames | 24 |
+| `pixelengine:pe-image-v1` | `/generate-image`, `pe_image_v1` | native pixel-art image, 16–128 px, background removed | 6 |
+| `pixelengine:remove-background` | `/remove-background` | background removal | 2 |
+
+**How Sprixy calls it.** Animations use the **Frames** method (`method: "frames"`): the sprite is sent at its own pixel
+size on a canvas 1.5× larger (room to move, aspect ratio kept between 1:2 and 2:1), Pixel Engine returns a sprite
+sheet with its background removed, and Sprixy slices it, locks every frame to the sprite's palette and crops the
+frames to a common box. Frame Engine gets an integer upscale instead and its frames are pixelized back. With an end
+pose (`endAssetId`), the keyframes model draws the frames in between. `pe_image_v1` is asked for the target size
+itself instead of a large picture.
+
+- **Training opt-out**: every request sends `training_opt_out: true`.
+- **No double billing**: each request carries an `Idempotency-Key` that Sprixy saves before sending it. A retry, or a
+  resume after a restart, replays the same job; Pixel Engine does not charge twice.
+- **Results** are signed URLs valid one hour: Sprixy downloads them as soon as the job succeeds. Jobs are polled every
+  3 s and can be cancelled (`POST /cancel`).
+- **Credits**: Pixel Engine bills in credits (about 100 purchased credits or 200 monthly credits per dollar). Sprixy
+  converts them with a rate you set under **Settings → Provider keys → Pixel Engine** (default **0.01 $ per credit**,
+  the price of purchased credits, a cautious value). Estimates, budgets, recorded costs and the balance in the top bar
+  use it; the credits charged by Pixel Engine are recorded after each job. `GET`/`PUT /api/v1/providers/pixelengine/settings`
+  `{ "usdPerCredit": 0.005 }` reads and changes it.
+
+Not used yet: `/animate-batch` (planned for animation series), `/pixelate` (Sprixy's own engine does it for free) and
+`/enhance-prompt`.
 
 ## LoRA families
 

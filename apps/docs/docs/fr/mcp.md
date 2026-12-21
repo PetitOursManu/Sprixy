@@ -2,7 +2,7 @@
 title: Serveur MCP
 description: Laissez Claude Code ou n'importe quel client MCP créer, générer, retoucher, animer et exporter des assets.
 audience: [dev]
-source_hash: fdf2d8ecbff8
+source_hash: 48df9740c7f3
 ---
 
 Sprixy fournit un serveur [Model Context Protocol](https://modelcontextprotocol.io) officiel pour que des agents d'IA
@@ -54,7 +54,7 @@ En mode stdio, `sprixy_export_asset` peut écrire des fichiers directement sur l
 | `sprixy_generate_asset` | payant | Générer des assets selon la direction artistique (renvoie des aperçus) |
 | `sprixy_create_variant` | payant | Variantes IA d'un asset (palette verrouillée) |
 | `sprixy_generate_directions` | payant | Vues du personnage en 4/8 directions + planche |
-| `sprixy_animate_asset` | payant | Animation par modèle vidéo, méthode planche de sprites ou fiche personnage complète en 4 directions (marche / attaque / dégâts) |
+| `sprixy_animate_asset` | payant | Animation par modèle vidéo, méthode planche de sprites, fiche personnage complète en 4 directions (marche / attaque / dégâts), ou images renvoyées par un modèle d'animation de pixel art (Pixel Engine ; `endAssetId` pour les images intermédiaires) |
 | `sprixy_remove_background_ai` | payant | Détourage BiRefNet |
 | `sprixy_edit_region` | payant | Repeindre un rectangle (inpainting), palette verrouillée |
 | `sprixy_get_generation` / `sprixy_list_generations` / `sprixy_cancel_generation` | gratuit | Suivi des tâches |

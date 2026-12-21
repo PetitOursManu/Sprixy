@@ -2,7 +2,7 @@
 title: Architecture
 description: Comment Sprixy est construit : paquets, chaîne de génération, modèle de données et sécurité.
 audience: [dev]
-source_hash: 6c414e22ddd0
+source_hash: eca3660415a2
 ---
 
 ```
@@ -57,6 +57,10 @@ Tâches en plusieurs étapes :
   verrouillées sur la palette, recadrées sur l'union de leurs contours et assemblées.
 - **animate / sheet** – un modèle d'édition dessine une grille d'images ; les images sont découpées automatiquement
   (composantes connexes), ramenées à la densité de pixels de la source, alignées sur la ligne de base et assemblées.
+- **animate / frames** – le sprite reçoit des marges (1,5×, rapport entre 1:2 et 2:1) et part à sa taille native vers
+  un modèle d'images (Pixel Engine), après enregistrement d'une clé d'idempotence ; la planche renvoyée est découpée,
+  verrouillée sur la palette et recadrée sur l'union des contours. Avec une pose d'arrivée, un modèle keyframes dessine
+  les images intermédiaires.
 - **train** – les images du jeu de données sont agrandies (plus proche voisin), légendées et zippées, envoyées sur le
   stockage fal puis à un entraîneur ; la LoRA obtenue est enregistrée avec la famille de l'entraîneur.
 

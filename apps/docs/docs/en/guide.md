@@ -61,13 +61,15 @@ and everything derived from it. The panel on the right has five tabs:
 
 ## Animate
 
-Three methods, under **AI → Animate**:
+Four methods, under **AI → Animate**:
 
 - **Video** — Wan 2.2 animates the sprite; frames are extracted, pixelized and locked to its palette. Any action:
   "idle breathing", "sword attack"…
 - **Sprite sheet** — an edit model draws N frames at once.
 - **[[Character sheet|character-sheet]]** — one call returns 24 frames of 32×48: walk, attack and hurt in four
   directions, plus a looping walk animation per direction.
+- **Frames (Pixel Engine)** — a pixel-art animation model returns the frames at the sprite's own pixel size. Choose an
+  end pose to get the frames in between (keyframes). See [Providers](providers.md#pixel-engine).
 
 ## Edit pixels
 

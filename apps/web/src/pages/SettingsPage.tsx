@@ -62,6 +62,7 @@ function ProviderKeys() {
                 {k && <button className="btn danger icon" onClick={() => confirm(`Delete your ${p.name} key?`) && remove.mutate(p.id)}><Icon name="trash" size={14} /></button>}
               </div>
               {k && <BalanceRow provider={p} />}
+              {k && p.credits && <CreditRate provider={p} />}
             </div>
           );
         })}
@@ -109,6 +110,31 @@ function BalanceRow({ provider: p }: { provider: ProviderInfo }) {
           )}
         </>
       )}
+    </div>
+  );
+}
+
+/** Dollar value of one credit, for providers billing in credits (estimates, budgets and balance use it). */
+function CreditRate({ provider: p }: { provider: ProviderInfo }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [rate, setRate] = useState(String(p.credits!.usdPerCredit ?? p.credits!.defaultUsdPerCredit));
+  const save = useMutation({
+    mutationFn: (usdPerCredit: number | null) => put(`/api/v1/providers/${p.id}/settings`, { usdPerCredit }),
+    onSuccess: () => { toast('success', 'Credit rate saved'); void qc.invalidateQueries({ queryKey: ['providers'] }); void qc.invalidateQueries({ queryKey: ['balance'] }); void qc.invalidateQueries({ queryKey: ['estimate'] }); },
+    onError: (e) => toast('error', (e as Error).message),
+  });
+  const v = Number(rate);
+  return (
+    <div className="col" style={{ width: '100%', gap: 6, paddingTop: 10, borderTop: '1px dashed var(--line)' }}>
+      <span className="small muted">{p.credits!.help}</span>
+      <div className="row">
+        <span className="small">1 credit =</span>
+        <input className="input mono" style={{ width: 110 }} type="number" min="0.0001" step="0.001" value={rate} onChange={(e) => setRate(e.target.value)} aria-label="Dollars per credit" />
+        <span className="small">$</span>
+        <button className="btn sm" disabled={!(v > 0) || save.isPending} onClick={() => save.mutate(v)}>Save</button>
+        <button className="btn ghost sm" onClick={() => { setRate(String(p.credits!.defaultUsdPerCredit)); save.mutate(null); }}>Default ({p.credits!.defaultUsdPerCredit} $)</button>
+      </div>
     </div>
   );
 }

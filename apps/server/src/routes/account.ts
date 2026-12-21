@@ -5,6 +5,7 @@ import { requireUser } from '../auth.js';
 import { listKeys, saveKey, deleteKey, revalidateKey, getBalances, setBillingKey } from '../services/keys.js';
 import { getBudget, setBudget, usageSummary } from '../services/budget.js';
 import { PROVIDER_IDS } from '../providers/types.js';
+import { getProviderSettings, setProviderSettings } from '../services/providerSettings.js';
 
 const provider = z.enum(PROVIDER_IDS);
 const money = z.number().min(0).max(100000).nullable();
@@ -45,6 +46,18 @@ export async function accountRoutes(app: FastifyInstance) {
   }, async (req) => setBillingKey(requireUser(req).id, req.params.provider, req.body.key));
 
   r.delete('/api/v1/keys/:provider/billing', { schema: { tags: ['keys'], summary: 'Remove the billing key', params: z.object({ provider }) } }, async (req) => setBillingKey(requireUser(req).id, req.params.provider, null));
+
+  r.get('/api/v1/providers/:provider/settings', {
+    schema: { tags: ['keys'], summary: 'Your settings for a provider (e.g. the dollar value of one credit)', params: z.object({ provider }) },
+  }, async (req) => getProviderSettings(requireUser(req).id, req.params.provider));
+
+  r.put('/api/v1/providers/:provider/settings', {
+    schema: {
+      tags: ['keys'], summary: 'Change your settings for a provider. usdPerCredit: dollar value of one credit for providers billing in credits (null = default); used for estimates, budgets and the balance',
+      params: z.object({ provider }),
+      body: z.object({ usdPerCredit: z.number().positive().max(100).nullable().optional() }),
+    },
+  }, async (req) => setProviderSettings(requireUser(req).id, req.params.provider, req.body));
 
   r.get('/api/v1/usage', {
     schema: { tags: ['usage'], summary: 'Spending & generation counts (per day, provider, model, task) with budget status', querystring: z.object({ days: z.coerce.number().int().min(1).max(365).default(30) }) },
